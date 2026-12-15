@@ -1,3 +1,4 @@
+import { dietText, parseDiet } from "./diet.js";
 import { workoutTable, exerciseFields } from "./workout-table.js";
 import { get, set } from "idb-keyval";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -140,6 +141,11 @@ function days() {
 }
 import {
   createElement,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  ChevronDown,
+  Check,
   House,
   Dumbbell,
   Utensils,
@@ -225,8 +231,9 @@ function train() {
     step = d.steps[x.name] || 2.5;
   const kg = x.kg ?? previous(x.name)[0]?.sets.at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
-  return `<article>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a> · ` : ""}Giorno ${esc(s.day)} · ${s.log.length}/${s.items.reduce((a, b) => a + Number(b.count), 0)} serie <small id="duration"></small><p>${s.items.map((a, j) => btn((logs(s, j).length === a.count ? "✓ " : "") + a.name, () => (focus = j), i === j ? "on" : "")).join("")}</p></article>
- <section><h2>${esc(x.name)}</h2>${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""} · ${esc(x.notes)}${summary(x.name)}
+  const total = s.items.reduce((a, b) => a + Number(b.count), 0);
+  return `<article class="sessionHead"><div class="row"><strong>Giorno ${esc(s.day)}</strong><small id="duration"></small>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a>` : ""}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
+ <section><h2>${esc(x.name)}</h2>${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${summary(x.name)}
  ${logs(s, i)
    .map(
      (v, j) =>
@@ -429,6 +436,7 @@ function workoutSummary() {
   }
 }
 function editor() {
+  if (kind && pdf && dietDraft) return dietReview();
   const recognized = !kind && pdf && draft.includes("[p.");
   return `<h2>${kind ? "Dieta" : "Allenamento"} · Verifica</h2><label>PDF locale<input type=file accept="application/pdf" id="file"></label><div class="grid">${pdf ? `<section>Pagina ${preview}/${source.length} ${btn("‹", () => (preview = Math.max(1, preview - 1)))}${btn("›", () => (preview = Math.min(source.length, preview + 1)))}<canvas></canvas>${btn("Leggi pagina con OCR", scan)}<small>Il testo riconosciuto si aggiunge alla bozza. Elimina eventuali duplicati.</small></section>` : ""}<section>${recognized ? `<h2>Scheda riconosciuta</h2><p>Apri i tre giorni e confrontali con il PDF. Le ripetizioni separate da / seguono i blocchi di tre settimane. SS indica una superserie. NA lascia il timer spento.</p><div id="workout-summary">${workoutSummary()}</div>` : ""}Una riga per voce, separa i campi con |<p>${formats[kind]}</p>${kind ? "Macro in grammi e kcal per porzione. Stesso pasto e gruppo = alternative. Solo dieta giornaliera ripetibile senza vincoli aggiuntivi o frequenze." : ""}
  ${manual()}<textarea id="draft" rows=11>${esc(draft)}</textarea><small>${source.length ? "Testo non verificato. Correggi ordine, omissioni e formato. Per le scansioni usa OCR." : "Inserimento manuale disponibile."}</small><small id="verify"></small><label><input id="ok" type=checkbox> Ho verificato ogni riga e tutti i vincoli del piano.</label>${btn(
@@ -465,16 +473,16 @@ async function readPDF(file, type) {
   for (let i = 1; i <= nextDoc.numPages; i++) {
     const sheet = await nextDoc.getPage(i);
     const content = await sheet.getTextContent();
-    if (!type)
-      pages.push(
-        content.items
-          .filter((t) => t.str?.trim())
-          .map((t) => [
-            Math.round(t.transform[4]),
-            Math.round(sheet.view[3] - t.transform[5]),
-            t.str.trim(),
-          ]),
-      );
+    pages.push(
+      content.items
+        .filter((t) => t.str?.trim())
+        .map((t) => [
+          Math.round(t.transform[4]),
+          Math.round(sheet.view[3] - t.transform[5]),
+          t.str.trim(),
+          t.width,
+        ]),
+    );
     lines.push(
       content.items.map((t) => t.str + (t.hasEOL ? "\n" : " ")).join(""),
     );
@@ -489,7 +497,17 @@ async function readPDF(file, type) {
   source = lines;
   kind = type;
   go(5);
-  draft = (!type && workoutTable(pages)) || source.join("\n");
+  const clean = type ? dietText(pages) : "";
+  dietDraft = !!(
+    type &&
+    /Piano alimentare con pasto libero/i.test(clean) &&
+    /CATEGORIA ALIMENTO Grammi/i.test(clean)
+  );
+  draft = dietDraft
+    ? clean
+        .slice(Math.max(0, clean.indexOf("VERDURE:")))
+        .split("\nPER QUALSIASI")[0]
+    : (!type && workoutTable(pages)) || source.join("\n");
   preview = 1;
   render();
 }
@@ -788,6 +806,13 @@ function render() {
       );
     else document.getElementById(dest)?.scrollIntoView();
   }
+  if ($("#exerciseList"))
+    $("#exerciseList").onclick = () => {
+      const grid = $("#exerciseGrid");
+      grid.hidden = !grid.hidden;
+      $("#exerciseList").setAttribute("aria-expanded", String(!grid.hidden));
+      if (!grid.hidden) $(".sessionHead").scrollIntoView({ block: "start" });
+    };
   verifyDraft();
   tick();
   if ($("canvas")) {
@@ -1004,6 +1029,7 @@ async function scan(button) {
   }
 }
 function verifyDraft() {
+  if ($("#diet-summary")) return showDiet();
   const target = $("#verify");
   if (!target) return;
   try {
@@ -1239,4 +1265,101 @@ function choicePicker(x) {
 }
 function specialPicker(plan) {
   return `<section><p>${esc(plan.info)}</p><label>Giornata con pasto libero<select id="free">${Array.from({ length: 8 }, (_, i) => `<option value="${i}" ${d.free === i ? "selected" : ""}>${i ? "Giorno " + i : "Nessuna"}</option>`).join("")}</select></label><label><input id="swap" type=checkbox ${d.swap ? "checked" : ""}> Inverti pranzo e cena nel giorno libero</label><small>Per generare una sola giornata con pasto libero seleziona Giorno 1. Un nuovo menu sostituisce quello precedente.</small></section>`;
+}
+
+let dietDraft = false;
+function dietReview() {
+  return `<h2>Dieta · Verifica</h2><label>PDF locale<input type=file accept="application/pdf" id="file"></label><div class="grid dietReview">
+ <section><div class="row">${btn("‹", () => (preview = Math.max(1, preview - 1)))}Pagina ${preview} di ${source.length}${btn("›", () => (preview = Math.min(source.length, preview + 1)))}</div><canvas></canvas></section>
+ <section><h2>Piano alimentare</h2><div id="diet-summary"></div>
+ <details><summary>Correggi testo estratto</summary><textarea id="draft" rows=11>${esc(draft)}</textarea></details>
+ <small id="verify"></small><label><input id="ok" type=checkbox> Ho confrontato i pasti e le quantità con il PDF e verificato le voci escluse.</label>
+ ${btn(
+   "Conferma e attiva",
+   () => {
+     const plan = parseDiet(draft);
+     if (!$("#ok").checked)
+       throw Error("Conferma la verifica del piano alimentare");
+     if (active(1)?.pdf === pdf && active(1)?.text === draft)
+       throw Error("Questo piano è già attivo");
+     if (
+       d.menu.length &&
+       !confirm(
+         "Attivando la nuova dieta il menu e la lista spesa saranno azzerati. Continuare?",
+       )
+     )
+       return;
+     d.plans[1].push({ ...plan, id: now(), pdf, text: draft });
+     d.menu = [];
+     d.cart = {};
+     d.free = 0;
+     d.swap = false;
+     d.offset = 0;
+     draft = pdf = "";
+     source = [];
+     dietDraft = false;
+     go(2);
+   },
+   "primary",
+ )}</section></div>`;
+}
+function showDiet() {
+  const target = $("#diet-summary");
+  const format = (part) =>
+    [part]
+      .flat()
+      .map(
+        (x) =>
+          esc(x.name) +
+          " " +
+          x.qty +
+          " " +
+          esc(x.unit) +
+          (x.state === "come da piano" ? "" : " · " + esc(x.state)),
+      )
+      .join(" + ");
+  try {
+    const plan = parseDiet(draft);
+    const meals = (title, menu) =>
+      `<h3>${title}</h3>${Object.entries(menu)
+        .map(
+          ([name, variants]) =>
+            `<details><summary>${esc(name)} · ${variants.length ? variants.length + " schemi" : "pasto libero"}</summary>${variants.map((groups, i) => `<h4>Schema ${i + 1}</h4>${groups.map((group) => `<p>${group.map(format).join(" <em>oppure</em> ")}</p>`).join("")}`).join("")}</details>`,
+        )
+        .join("")}`;
+    target.innerHTML = `<small>${plan.tableCount} alternative in tabella · Apri i pasti per verificare le porzioni.</small>
+  ${meals("Giornata ordinaria", plan.normal)}${meals("Con pasto libero", plan.special)}
+  <p class="attention">${plan.warnings.length ? "Voci escluse per quantità o unità da chiarire · " + esc(plan.warnings.join(", ")) + ". " : ""}Consulta il PDF per gli esempi di ricette, i panini e le note del preparatore. Le varianti tra parentesi non vengono generate.</p>`;
+    $("#verify").textContent = $("#ok").checked
+      ? "Verifica confermata"
+      : "Verifica necessaria";
+    $("#verify").style.color = $("#ok").checked ? "#51ffb2" : "#65cdff";
+  } catch (err) {
+    target.textContent =
+      "Controlla il testo estratto prima di attivare la dieta.";
+    $("#verify").textContent = err.message;
+    $("#verify").style.color = "#ffbb6e";
+  }
+}
+function exercisePicker(s, i) {
+  const max = s.items.length;
+  const choose = (j) => {
+    focus = j;
+    scrollTo(0, 0);
+  };
+  const arrow = (j, svg, label) =>
+    `<button aria-label="${label}" ${j < 0 || j >= max ? "disabled" : ""} data-i="${actions.push(() => choose(j)) - 1}">${icon(svg)}</button>`;
+  return `<div class="exerciseNav">
+ ${arrow(i - 1, ChevronLeft, "Esercizio precedente")}
+ <button id="exerciseList" aria-expanded="false" aria-controls="exerciseGrid">${icon(LayoutGrid)} Esercizio ${i + 1} di ${max} ${icon(ChevronDown)}</button>
+ ${arrow(i + 1, ChevronRight, "Esercizio successivo")}</div>
+ <div id="exerciseGrid" hidden>${s.items
+   .map((a, j) => {
+     const done = logs(s, j).length,
+       complete = done === a.count;
+     return `<button data-i="${actions.push(() => choose(j)) - 1}" aria-current="${i === j}" class="exerciseTile ${complete ? "done" : ""} ${i === j ? "on" : ""}">
+ <span>${complete ? icon(Check) : String(j + 1).padStart(2, "0")}</span>
+ <div>${esc(a.name)}<small>${complete ? "Completato" : done + " / " + a.count + " serie"}${a.pair ? " · SS" : ""}</small></div></button>`;
+   })
+   .join("")}</div>`;
 }

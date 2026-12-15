@@ -21,3 +21,9 @@ In caso di conflitto esporta la copia locale prima di scegliere Carica versione 
 Per un pacchetto .fitness già preparato usa **Importa piani privati** dalla Home o da Altro. Confronta le due sezioni con gli originali, seleziona entrambe le conferme e premi **Attiva i due piani**. I dati non vengono pubblicati. Il pacchetto e l'archivio locale non sono cifrati. Usa un dispositivo personale.
 
 I pacchetti compatibili possono contenere schemi a blocchi, superserie, ingredienti associati e una variante con pasto libero. I nutrienti mancanti non vengono stimati. L'importazione diretta dei singoli PDF richiede la verifica e la strutturazione manuale del testo.
+
+## Tabelle PDF e selezione esercizi
+
+Per i PDF nativi con struttura compatibile, la verifica ricostruisce le colonne degli esercizi oppure i gruppi di alternative della dieta con giornata ordinaria e pasto libero. Controllare le voci escluse, gli esempi e le note del PDF prima di confermare. Per altri modelli è disponibile la compilazione manuale. Durante la sessione selezionare il pulsante centrale con il numero dell’esercizio per aprire la griglia. Le frecce cambiano esercizio senza registrare serie.
+
+Test dei parser con `node --test tests/*.test.js`.
