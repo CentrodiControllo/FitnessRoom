@@ -1006,3 +1006,26 @@ body:has(.pdfReader[open]) {overflow:hidden;}
 #phoneText {flex-shrink:0;accent-color:#00bfff}
 #messageEditor button {font-size:14px}
 #messageEditor small {margin-bottom:10px}
+
+body.customPortrait:before {
+  background-image: var(--portrait);
+  mix-blend-mode: normal;
+  mask-image: radial-gradient(ellipse closest-side, #000 52%, transparent 100%);
+  mask-size: 270px 270px;
+  mask-repeat: no-repeat;
+  mask-position: calc(50% + min(30vw, 300px)) top;
+}
+@media (max-width: 720px) {
+  body.customPortrait:before { mask-size: 200px 200px; }
+}
+#portraitEditor {
+  box-sizing: border-box; width: min(94vw,420px); max-height: 90dvh;
+  background: #051933; color: white; border: 1px solid #42bbff88;
+  padding: 18px; border-radius: 22px;
+}
+#portraitEditor::backdrop { background: #000a; backdrop-filter: blur(7px); }
+#portraitEditor canvas { display: block; width: min(100%,32dvh); height: auto; margin: auto; border-radius: 16px; }
+#portraitEditor input { width: 100%; min-width: 0; box-sizing: border-box; }
+#portraitEditor input[type=range] { height: 28px; margin: 0; }
+#portraitEditor footer { display: flex; justify-content: space-between; gap: 8px; position: sticky; bottom: 0; background: #051933; }
+#portraitEditor button:disabled { opacity: .5; }

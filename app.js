@@ -1,3 +1,4 @@
+import { editPortrait, showPortrait } from "./portrait.js";
 import { alertControl, checkRest } from "./rest-alert.js";
 import { priorLoads, difference } from "./loads.js";
 import { pdfTools } from "./pdf-reader.js";
@@ -1344,7 +1345,15 @@ function more() {
             location.reload();
           },
         )}</section>`
-  }${planInput()}<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
+  }<section><h2>Personalizzazione</h2>${btn("Cambia immagine", async () => {
+    const value = await editPortrait(d.portrait, !!cloud);
+    if (!value || value === d.portrait) return;
+    if (cloud && !(await cloud.fits({ ...d, portrait: value })))
+      throw Error("Spazio insufficiente per la foto. Immagine invariata.");
+    d.portrait = value;
+  }, "primary")}${d.portrait ? btn("Ripristina immagine originale", () => {
+    if (confirm("Ripristinare l’immagine predefinita?")) delete d.portrait;
+  }) : ""}</section>${planInput()}<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
     "Scheda allenamento",
     "Dieta",
   ]
@@ -1389,6 +1398,7 @@ document.addEventListener("input", ({ target }) => {
     editing = true;
 });
 function render() {
+  showPortrait(d.portrait);
   editing = false;
   actions = [];
   $("main").innerHTML =

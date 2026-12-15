@@ -429,6 +429,9 @@ export async function startSync(db, uid, exit) {
   return {
     key,
     initial: structuredClone(shown),
+    async fits(data) {
+      return new TextEncoder().encode(await encode(data)).length < 700000;
+    },
     subscribe(fn) {
       subscription = fn;
       notify();

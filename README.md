@@ -77,3 +77,7 @@ Durante la sessione seleziona Attiva avviso recupero e consenti le notifiche nel
 Con la campanella attiva, premi la matita **Personalizza messaggio**. Scrivi fino a 100 caratteri, scegli **Anteprima** e poi **Salva messaggio**. Al termine del recupero il messaggio compare in Fitness Room per otto secondi. Per usarlo anche in background seleziona **Mostra il messaggio anche nelle notifiche del telefono** e salva. La scelta vale sul dispositivo. Il testo potrebbe essere visibile sullo schermo bloccato. Per impostazione iniziale la notifica è generica. Il sistema operativo decide se mostrare un banner.
 
 In Home, sotto Obiettivo settimanale, **Continua** apre il primo giorno della scheda attiva ancora da svolgere nella settimana da lunedì. Compare a 1 o 2 sessioni completate. Una sessione iniziata si riapre da **Riprendi allenamento**. **Gestisci allenamenti** conserva l'accesso allo storico.
+
+## Personalizzazione della testata
+
+In Altro → Personalizzazione → Cambia immagine scegli una foto JPEG, PNG, WebP o AVIF. Regola posizione e zoom, poi salva o annulla. Ripristina immagine originale rimuove il ritaglio. Solo il JPEG quadrato compresso di 480 pixel entra nell’archivio e nei backup. Con Firebase il ritaglio viene sincronizzato. I PDF restano locali. Test in Chromium per annullamento, salvataggio, riapertura e ripristino.
