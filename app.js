@@ -168,8 +168,6 @@ import {
   CalendarRange,
 } from "lucide";
 const icon = (a) => createElement(a).outerHTML;
-document.querySelector("strong").innerHTML =
-  icon(Dumbbell) + " Fitness <em>Room</em>";
 function home() {
   const n = d.history.filter((h) => week(h.finish) === week(now())).length;
   const shopping = unique(d.menu.filter((x) => !x.free).map(foodKey));

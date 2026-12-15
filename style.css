@@ -175,8 +175,10 @@ strong {
   font-style: italic;
   letter-spacing: -0.05em;
 }
-strong svg {
-  transform: rotate(45deg);
+header strong img {
+  vertical-align: middle;
+  border-radius: 27%;
+  box-shadow: 0 0 0 1px #56dcff80;
   width: 1.35em;
   height: 1.35em;
 }
