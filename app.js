@@ -35,6 +35,7 @@ let d = (cloud ? structuredClone(cloud.initial) : await get(db)) ?? {
   steps: {},
   excluded: "",
 };
+focus = d.session?.focus ?? 0;
 const active = (k) => d.plans[k].at(-1),
   btn = (label, fn, c = "") =>
     `<button class="${c}" data-i="${actions.push(fn) - 1}">${esc(label)}</button>`;
@@ -43,6 +44,7 @@ const go = (n) => {
   scrollTo(0, 0);
 };
 async function save() {
+  if (d.session) d.session.focus = focus;
   await (cloud ? cloud.save(d) : set(db, d));
   if (d.auto) {
     const key = db + "-snapshots",
@@ -86,6 +88,11 @@ function days() {
         const items = structuredClone(
           active(0).rows.filter((x) => x.day === day),
         );
+        for (const x of items)
+          if (x.blocks) {
+            if (!d.block) throw Error("Seleziona le settimane della scheda");
+            x.reps = x.blocks[d.block - 1];
+          }
         d.session = {
           day,
           items,
@@ -120,7 +127,7 @@ document.querySelector("strong").innerHTML =
   icon(Dumbbell) + " Fitness <em>Room</em>";
 function home() {
   const n = d.history.filter((h) => week(h.finish) === week(now())).length;
-  const shopping = unique(d.menu.map(foodKey));
+  const shopping = unique(d.menu.filter((x) => !x.free).map(foodKey));
   const check = d.checks.at(-1);
   const last = d.history.at(-1);
   const target = (action) => {
@@ -130,8 +137,8 @@ function home() {
   const tile = (a, label, action) =>
     `<button data-i="${actions.push(action) - 1}">${icon(a)}${label}</button>`;
   return `<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}${d.nickname ? ", " + esc(d.nickname) : ""} 👋</h1>Pronto per il tuo allenamento?</div>
- <div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
- ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p><div class="day">${days()}</div>`}</section>
+ ${!active(0) && !active(1) ? planInput() : ""}<div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
+ ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}</section>
  <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1, 2, 3].map((i) => `<small>${i <= n ? "🟢" : "○"} Sessione ${i}</small>`).join("")}</div></section>
  <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad, "Genera pasto", () => target("single"))}${tile(CalendarDays, "Genera giornata", () => target("day"))}${tile(CalendarRange, "Genera settimana", () => target("week"))}${tile(ChefHat, "Meal Prep", () => target("prep"))}</div></section>
  <section class="shopping"><h2>${icon(ShoppingCart)} Lista della spesa</h2>${shopping
@@ -179,7 +186,7 @@ function summary(name) {
 function train() {
   const s = d.session;
   if (!s)
-    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${days()}</p></section>${archive(0)}`;
+    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${esc(active(0)?.info)}</p>${blockPicker()}<p>${days()}</p></section>${archive(0)}`;
   if (!s.items[focus]) focus = 0;
   const i = focus,
     x = s.items[i],
@@ -187,8 +194,8 @@ function train() {
     step = d.steps[x.name] || 2.5;
   const kg = x.kg ?? previous(x.name)[0]?.sets.at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
-  return `<article>Giorno ${esc(s.day)} · ${s.log.length}/${s.items.reduce((a, b) => a + Number(b.count), 0)} serie <small id="duration"></small><p>${s.items.map((a, j) => btn((logs(s, j).length === a.count ? "✓ " : "") + a.name, () => (focus = j), i === j ? "on" : "")).join("")}</p></article>
- <section><h2>${esc(x.name)}</h2>${esc(x.count)} × ${esc(x.reps)} · Recupero ${esc(x.rest)}s · ${esc(x.notes)}${summary(x.name)}
+  return `<article>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a> · ` : ""}Giorno ${esc(s.day)} · ${s.log.length}/${s.items.reduce((a, b) => a + Number(b.count), 0)} serie <small id="duration"></small><p>${s.items.map((a, j) => btn((logs(s, j).length === a.count ? "✓ " : "") + a.name, () => (focus = j), i === j ? "on" : "")).join("")}</p></article>
+ <section><h2>${esc(x.name)}</h2>${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""} · ${esc(x.notes)}${summary(x.name)}
  ${logs(s, i)
    .map(
      (v, j) =>
@@ -199,7 +206,7 @@ function train() {
    )}<p>Serie completate ${n}/${esc(x.count)}</p><label>Carico in kg ${x.kg == null ? "(proposta)" : ""}</label>
  <div class="row">${btn("−", () => adjust(-step))}<input style="width:45%" id="kg" type=number min=0 step=any value="${esc(kg)}">${btn("+", () => adjust(step))}</div>
  Passo ${[1, 2.5, 5].map((a) => btn(a, () => (d.steps[x.name] = a), step === a ? "on" : "")).join("")}
- <label>Ripetizioni effettive<input id="rep" type=number min=0 placeholder="${esc(x.reps)}" value="${esc(x.rep)}"></label><label>Note<input id="memo" value="${esc(x.memo)}"></label></section>
+ <label>Ripetizioni effettive<input id="rep" type=number min=0 placeholder="${esc(x.sequence?.[n] ?? x.reps)}" value="${esc(x.rep)}"></label><label>Note<input id="memo" value="${esc(x.memo)}"></label></section>
  <div class="sticky"><div class="row"><strong id="timer"></strong>${btn(
    s.paused != null ? "Riprendi" : "Pausa",
    () => {
@@ -227,7 +234,15 @@ function train() {
            x.rep = "";
            delete s.paused;
            s.end = now() + x.rest * 1000;
-           if (n + 1 === x.count) {
+           const partner = i + x.pair;
+           if (
+             x.pair &&
+             s.items[partner] &&
+             logs(s, partner).length < s.items[partner].count
+           ) {
+             focus = partner;
+             scrollTo(0, 0);
+           } else if (n + 1 === x.count) {
              focus = s.items.findIndex((a, j) => logs(s, j).length < a.count);
              if (focus < 0) {
                s.finish = now();
@@ -397,11 +412,14 @@ async function readPDF(file) {
 const unique = (a) => [...new Set(a)];
 const foodKey = (x) => [x.name, x.unit, x.state].join(" · ");
 const totals = (rows) =>
-  ["kcal", "g proteine", "g carboidrati", "g grassi"]
-    .map(
-      (u, i) => +rows.reduce((n, x) => n + x.macros[i], 0).toFixed(2) + " " + u,
-    )
-    .join(" · ");
+  rows.some((x) => !x.macros)
+    ? "Kcal e macro non calcolati · dati per porzione assenti"
+    : ["kcal", "g proteine", "g carboidrati", "g grassi"]
+        .map(
+          (u, i) =>
+            +rows.reduce((n, x) => n + x.macros[i], 0).toFixed(2) + " " + u,
+        )
+        .join(" · ");
 function nutrition() {
   const plan = active(1);
   if (!plan)
@@ -415,7 +433,9 @@ function nutrition() {
       },
       "primary",
     );
-  const meals = unique(plan.rows.map((x) => x.meal));
+  const meals = plan.normal
+    ? Object.keys(plan.normal)
+    : unique(plan.rows.map((x) => x.meal));
   function generate(days, only) {
     const excluded = $("#excluded")
       .value.toLowerCase()
@@ -427,25 +447,29 @@ function nutrition() {
       .split(",")
       .map((a) => a.trim())
       .filter(Boolean);
-    const menu = [];
-    for (let day = 1; day <= days; day++)
-      for (const meal of only ? [only] : meals) {
-        const rows = plan.rows.filter((x) => x.meal === meal);
-        for (const group of unique(rows.map((x) => x.group))) {
-          const choices = rows.filter(
-            (x) =>
-              x.group === group &&
-              (!pantry.length || pantry.includes(x.name.toLowerCase())) &&
-              !excluded.some((v) => x.name.toLowerCase().includes(v)),
-          );
-          if (!choices.length) throw Error("Nessuna alternativa per " + group);
-          menu.push({
-            ...choices[(day - 1 + (d.offset || 0)) % choices.length],
-            day,
-            choices,
-          });
+    const menu = plan.normal
+      ? buildMeals(plan, days, only, excluded, pantry)
+      : [];
+    if (!plan.normal)
+      for (let day = 1; day <= days; day++)
+        for (const meal of only ? [only] : meals) {
+          const rows = plan.rows.filter((x) => x.meal === meal);
+          for (const group of unique(rows.map((x) => x.group))) {
+            const choices = rows.filter(
+              (x) =>
+                x.group === group &&
+                (!pantry.length || pantry.includes(x.name.toLowerCase())) &&
+                !excluded.some((v) => x.name.toLowerCase().includes(v)),
+            );
+            if (!choices.length)
+              throw Error("Nessuna alternativa per " + group);
+            menu.push({
+              ...choices[(day - 1 + (d.offset || 0)) % choices.length],
+              day,
+              choices,
+            });
+          }
         }
-      }
     d.offset = (d.offset || 0) + 1;
     d.menu = menu;
     d.cart = {};
@@ -453,9 +477,9 @@ function nutrition() {
     d.excluded = $("#excluded").value;
   }
   const list = new Map();
-  for (const x of d.menu)
+  for (const x of d.menu.filter((x) => !x.free))
     list.set(foodKey(x), (list.get(foodKey(x)) || 0) + x.qty);
-  return `<section><label>Cosa ho in casa · nomi esatti separati da virgola<input id="pantry" value="${esc(d.pantry)}" placeholder="Lascia vuoto per usare tutta la dieta"></label><label>Escludi nomi separati da virgola<input id="excluded" value="${esc(d.excluded)}"></label><small>Filtro testuale. Non verifica allergeni o ingredienti nascosti. Rigenera dopo ogni modifica.</small>
+  return `${plan.normal ? specialPicker(plan) : ""}<section><label>Cosa ho in casa · nomi esatti separati da virgola<input id="pantry" value="${esc(d.pantry)}" placeholder="Lascia vuoto per usare tutta la dieta"></label><label>Escludi nomi separati da virgola<input id="excluded" value="${esc(d.excluded)}"></label><small>Filtro testuale. Non verifica allergeni o ingredienti nascosti. Rigenera dopo ogni modifica.</small>
  ${btn("Giornata", () => generate(1))}${btn("Settimana", () => generate(7))}<p id="single">Singolo pasto</p>${meals.map((m) => btn(m, () => generate(1, m))).join("")}</section>
  ${unique(d.menu.map((x) => x.day))
    .map((day) => {
@@ -465,22 +489,26 @@ function nutrition() {
      )
        .map((m) => {
          const meal = rows.filter((x) => x.meal === m);
+         if (meal[0].free) return `<h3>${esc(m)} · Pasto libero</h3>`;
          return `<h3>${esc(m)}</h3>${meal
            .map(
              (x) =>
                `<p>${esc(x.name)} · ${esc(x.qty)} ${esc(x.unit)} (${esc(x.state)}) ${
-                 x.choices.length > 1
-                   ? btn("Sostituisci", () => {
-                       Object.assign(
-                         x,
-                         x.choices[
-                           (x.choices.findIndex((a) => a.name === x.name) + 1) %
-                             x.choices.length
-                         ],
-                       );
-                       d.cart = {};
-                     })
-                   : ""
+                 x.linked
+                   ? choicePicker(x)
+                   : x.choices.length > 1
+                     ? btn("Sostituisci", () => {
+                         Object.assign(
+                           x,
+                           x.choices[
+                             (x.choices.findIndex((a) => a.name === x.name) +
+                               1) %
+                               x.choices.length
+                           ],
+                         );
+                         d.cart = {};
+                       })
+                     : ""
                }</p>`,
            )
            .join("")}<small>${totals(meal)}</small>${recipe(meal)}`;
@@ -495,8 +523,9 @@ function nutrition() {
          (_, i) => {
            const group = d.menu.filter(
              (x) =>
+               !x.free &&
                Math.floor(((x.day - 1) * (d.prep || 2)) / d.menu.at(-1).day) ===
-               i,
+                 i,
            );
            return group.length
              ? `<p>Giorni ${unique(group.map((x) => Number(x.day))).join(", ")}</p>${unique(
@@ -567,7 +596,7 @@ async function backup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 function more() {
-  return `<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
+  return `${planInput()}<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
     "Scheda allenamento",
     "Dieta",
   ]
@@ -606,7 +635,7 @@ function render() {
   actions = [];
   $("main").innerHTML =
     (page ? `<h1>${pages[page] || "Importazione"}</h1>` : "") +
-    [home, train, nutrition, progress, more, editor][page]();
+    [home, train, nutrition, progress, more, editor, reviewPlans][page]();
   $("nav").innerHTML = pages
     .map(
       (p, i) =>
@@ -648,6 +677,21 @@ document.onchange = async (e) => {
   const t = e.target;
   if (t.id === "ok") verifyDraft();
   try {
+    if (t.id === "bundle" && t.files.length) {
+      await loadPlans(t.files[0]);
+      return;
+    }
+    if (t.id === "block") {
+      d.block = Number(t.value);
+      await save();
+      return;
+    }
+    if (t.dataset.choice != null) {
+      changeGroup(d.menu[Number(t.dataset.choice)], Number(t.value));
+      await save();
+      render();
+      return;
+    }
     if (t.id === "file" && t.files.length) await readPDF(t.files[0]);
     if (t.dataset.key) {
       d.cart[t.dataset.key] = t.checked;
@@ -695,6 +739,7 @@ document.onchange = async (e) => {
       ) {
         await set(db + "-precedente", d);
         d = next;
+        focus = d.session?.focus ?? 0;
         await save();
         go(0);
         render();
@@ -834,4 +879,163 @@ function verifyDraft() {
     target.textContent = err.message;
     target.style.color = draft.trim() ? "#ffbb6e" : "#ff9595";
   }
+}
+
+let incoming;
+function planInput() {
+  return `<details open><summary>Importa piani privati</summary><small>Archivio locale non cifrato, senza sincronizzazione.</small><label>File .fitness · solo su un dispositivo personale<input type=file id="bundle" accept=".fitness"></label></details>`;
+}
+async function loadPlans(file) {
+  const box = JSON.parse(await file.text());
+  if (cloud) throw Error("Usa la modalità locale per i documenti privati");
+  if (box.version !== "plans-1" || (await hash(box.data)) !== box.hash)
+    throw Error("Archivio dei piani non valido");
+  const pair = JSON.parse(box.data);
+  if (
+    !Array.isArray(pair) ||
+    pair.length !== 2 ||
+    pair.some(
+      (p) =>
+        !/^data:application\/pdf;base64,JVBERi0[A-Za-z0-9+/=]+$/.test(p.pdf) ||
+        typeof p.text !== "string",
+    ) ||
+    ![1, 2, 3].every((day) => pair[0].rows.some((x) => x.day === day)) ||
+    pair[0].rows.some(
+      (x) =>
+        !x.name ||
+        !Number.isInteger(x.count) ||
+        x.count < 1 ||
+        !(x.rest === null || (Number.isFinite(x.rest) && x.rest >= 0)) ||
+        ![1, 2, 3].includes(x.day) ||
+        ![1, -1, undefined].includes(x.pair),
+    ) ||
+    !pair[1].normal
+  )
+    throw Error("Contenuto dei piani non valido");
+  for (const menu of [pair[1].normal, pair[1].special])
+    for (const options of Object.values(menu))
+      for (const groups of options)
+        for (const group of groups)
+          for (const item of group.flat())
+            if (!item.name || !Number.isFinite(item.qty) || item.qty <= 0)
+              throw Error("Quantità o alimento non valido");
+  incoming = pair;
+  go(6);
+  render();
+}
+function reviewPlans() {
+  return `<h2>Verifica i due piani</h2><p>Apri gli originali e confronta le voci prima di attivarli. I piani precedenti resteranno in archivio. Il nuovo piano sostituirà il menu e la lista della spesa.</p>${incoming.map((p, i) => `<section><h2>${i ? "Alimentazione" : "Allenamento · " + p.rows.length + " esercizi"}</h2><a href="${p.pdf}" download="piano-${i + 1}.pdf">Scarica PDF originale</a><p>${esc(p.info)}</p><details><summary>Controlla dati estratti</summary><pre>${esc(p.text)}</pre></details><label><input id="confirm${i}" type=checkbox> Ho verificato questo piano</label></section>`).join("")}${btn(
+    "Attiva i due piani",
+    () => {
+      if (!$("#confirm0").checked || !$("#confirm1").checked)
+        throw Error("Verifica entrambi i piani");
+      if (d.session) throw Error("Concludi prima la sessione");
+      if (incoming.every((p, i) => active(i)?.pdf === p.pdf))
+        throw Error("Questi piani sono già attivi");
+      const id = now();
+      incoming.forEach((p, i) => d.plans[i].push({ ...p, id }));
+      d.menu = [];
+      d.cart = {};
+      d.block = 0;
+      d.free = 0;
+      incoming = null;
+      go(0);
+    },
+    "primary",
+  )}${btn("Annulla", () => {
+    incoming = null;
+    go(0);
+  })}`;
+}
+function blockPicker() {
+  if (!active(0)?.rows.some((x) => x.blocks)) return "";
+  return `<label>Settimane della scheda<select id="block">${["Seleziona il blocco", "1–3", "4–6", "7–9"].map((v, i) => `<option value="${i}" ${d.block === i ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
+}
+function buildMeals(plan, days, only, excluded, pantry) {
+  const menu = [];
+  const free = Number($("#free").value);
+  const swap = $("#swap").checked;
+  if (free > days)
+    throw Error("Seleziona un giorno compreso nel periodo da generare.");
+  for (let day = 1; day <= days; day++) {
+    const options = { ...(day === free ? plan.special : plan.normal) };
+    if (day === free && swap)
+      [options.Pranzo, options.Cena] = [options.Cena, options.Pranzo];
+    for (const meal of only ? [only] : Object.keys(options)) {
+      if (!Object.hasOwn(options, meal))
+        throw Error("Pasto assente nella giornata selezionata");
+      if (!options[meal].length) {
+        menu.push({ day, meal, free: true });
+        continue;
+      }
+      const allowed = options[meal]
+        .map((groups) =>
+          groups.map((group) =>
+            group
+              .map((choice) => [choice].flat())
+              .filter((parts) =>
+                parts.every(
+                  (x) =>
+                    (!pantry.length || pantry.includes(x.name.toLowerCase())) &&
+                    !excluded.some((v) => x.name.toLowerCase().includes(v)),
+                ),
+              ),
+          ),
+        )
+        .filter((groups) => groups.every((group) => group.length));
+      if (!allowed.length)
+        throw Error(
+          "Nessuna combinazione per " +
+            meal +
+            ". Controlla dispensa ed esclusioni.",
+        );
+      const cycle = day - 1 + (d.offset || 0);
+      const index = cycle % allowed.length;
+      for (const [group, choices] of allowed[index].entries()) {
+        const pick =
+          (cycle * (choices.length > 20 ? 17 : 1) +
+            (meal === "Cena" ? Math.floor(choices.length / 2) : 0)) %
+          choices.length;
+        choices[pick].forEach((item, part) =>
+          menu.push({
+            ...item,
+            meal,
+            day,
+            group,
+            part,
+            choices,
+            selected: pick,
+            linked: true,
+            variant: index,
+          }),
+        );
+      }
+    }
+  }
+  d.free = free;
+  d.swap = swap;
+  return menu;
+}
+function changeGroup(x, index) {
+  const match = (a) =>
+    a.day === x.day && a.meal === x.meal && a.group === x.group;
+  const first = d.menu.findIndex(match);
+  d.menu.splice(
+    first,
+    d.menu.filter(match).length,
+    ...x.choices[index].map((item, part) => ({
+      ...x,
+      ...item,
+      part,
+      selected: index,
+    })),
+  );
+  d.cart = {};
+}
+function choicePicker(x) {
+  if (x.part || x.choices.length < 2) return "";
+  return `<label>Alternativa prevista<select data-choice="${d.menu.indexOf(x)}">${x.choices.map((parts, i) => `<option value="${i}" ${i === x.selected ? "selected" : ""}>${esc(parts.map((a) => a.name + " " + a.qty + " " + a.unit).join(" + "))}</option>`).join("")}</select></label>`;
+}
+function specialPicker(plan) {
+  return `<section><p>${esc(plan.info)}</p><label>Giornata con pasto libero<select id="free">${Array.from({ length: 8 }, (_, i) => `<option value="${i}" ${d.free === i ? "selected" : ""}>${i ? "Giorno " + i : "Nessuna"}</option>`).join("")}</select></label><label><input id="swap" type=checkbox ${d.swap ? "checked" : ""}> Inverti pranzo e cena nel giorno libero</label><small>Per generare una sola giornata con pasto libero seleziona Giorno 1. Un nuovo menu sostituisce quello precedente.</small></section>`;
 }

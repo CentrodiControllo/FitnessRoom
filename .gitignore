@@ -4,3 +4,4 @@ dist/
 .env*
 *.backup
 FITNESS_ROOM_PROGETTO.md
+*.fitness

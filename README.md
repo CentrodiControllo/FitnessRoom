@@ -11,3 +11,9 @@ La versione pubblica conserva dati e PDF nel browser. Nessun accesso Firebase, s
 Con Node 24 eseguire `npm ci`, `npm run build` e `npm run preview`. Aprire http://localhost:4173/. La build include il worker PDF, OCR italiano e service worker. Con Playwright Python e Chromium in /usr/bin/chromium, eseguire `python tests/smoke.py` e `python tests/documents.py` mentre il server è avviato. GitHub Pages serve la radice del ramo gh-pages, con il solo contenuto di dist e .nojekyll.
 
 Il modulo cloud e le regole Firestore sono sperimentali e disattivati nella versione pubblicata. Richiedono verifiche di sicurezza e prove di conflitto prima dell'uso.
+
+## Piani privati
+
+Per un pacchetto .fitness già preparato usa **Importa piani privati** dalla Home o da Altro. Confronta le due sezioni con gli originali, seleziona entrambe le conferme e premi **Attiva i due piani**. I dati non vengono pubblicati. Il pacchetto e l'archivio locale non sono cifrati. Usa un dispositivo personale.
+
+I pacchetti compatibili possono contenere schemi a blocchi, superserie, ingredienti associati e una variante con pasto libero. I nutrienti mancanti non vengono stimati. L'importazione diretta dei singoli PDF richiede la verifica e la strutturazione manuale del testo.
