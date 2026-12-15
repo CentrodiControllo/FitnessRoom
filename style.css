@@ -880,3 +880,23 @@ main section h3 {
   .controlRoom svg { width: 16px; }
   header strong { font-size: clamp(18px, 5.7vw, 29px); }
 }
+
+.displayTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#fullScreen {
+  flex-shrink: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 24px;
+  font-size: 13px;
+}
+#fullScreen svg { width: 18px; margin-right: 5px; }
+@media (max-width: 860px) {
+  .displayTools { order: 1; width: 100%; justify-content: space-between; }
+  .displayTools #status { order: 0; width: auto; font-size: 11px; }
+  #fullScreen { font-size: 12px; }
+}

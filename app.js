@@ -1760,3 +1760,26 @@ function exercisePicker(s, i) {
    })
    .join("")}</div>`;
 }
+
+import { Maximize, Minimize } from "lucide";
+
+const screenButton = document.getElementById("fullScreen");
+const installedFull = matchMedia("(display-mode: fullscreen)");
+function updateScreenButton() {
+  const expanded = !!document.fullscreenElement;
+  screenButton.hidden = !expanded && (installedFull.matches || !document.fullscreenEnabled);
+  screenButton.innerHTML = expanded
+    ? icon(Minimize) + "Riduci"
+    : icon(Maximize) + "Schermo intero";
+}
+screenButton.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+  } catch {
+    alert("Questa finestra non consente il cambio di visualizzazione. Apri Fitness Room in Chrome e installa l’app dalla schermata Home.");
+  }
+};
+document.addEventListener("fullscreenchange", updateScreenButton);
+installedFull.addEventListener("change", updateScreenButton);
+updateScreenButton();
