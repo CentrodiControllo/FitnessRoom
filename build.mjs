@@ -1,6 +1,42 @@
 import { build } from "vite";
-import { readdirSync, writeFileSync } from "node:fs";
+import {
+  readdirSync,
+  writeFileSync,
+  copyFileSync,
+  readFileSync,
+} from "node:fs";
 await build({ base: "./" });
+for (const [path, name] of [
+  ["tesseract.js/dist/worker.min.js", "ocr.js"],
+  ["tesseract.js-core/tesseract-core-lstm.wasm.js", "ocr-core.js"],
+  [
+    "@tesseract.js-data/ita/4.0.0_best_int/ita.traineddata.gz",
+    "ita.traineddata.gz",
+  ],
+])
+  copyFileSync("node_modules/" + path, "dist/" + name);
+const licenses = [
+  "tesseract.js",
+  "tesseract.js-core",
+  "lucide",
+  "pdfjs-dist",
+  "idb-keyval",
+].map((pkg) => {
+  const root = "node_modules/" + pkg + "/";
+  return (
+    pkg +
+    "\n" +
+    readFileSync(
+      root + readdirSync(root).find((f) => /^licen[cs]e/i.test(f)),
+      "utf8",
+    )
+  );
+});
+writeFileSync(
+  "dist/licenses.txt",
+  "Italian language data from @tesseract.js-data/ita (MIT), Tesseract tessdata (Apache 2.0)\n" +
+    licenses.join("\n"),
+);
 const assets = readdirSync("dist", { recursive: true, withFileTypes: true })
   .filter((x) => x.isFile())
   .map((x) => x.parentPath.replace(/^dist/, ".") + "/" + x.name);

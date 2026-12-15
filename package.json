@@ -18,10 +18,12 @@
   },
   "homepage": "https://github.com/CentrodiControllo/FitnessRoom#readme",
   "dependencies": {
+    "@tesseract.js-data/ita": "^1.0.0",
     "firebase": "^12.19.0",
     "idb-keyval": "^6.3.0",
     "lucide": "^1.92.0",
     "pdfjs-dist": "^5.7.284",
+    "tesseract.js": "^6.0.1",
     "vite": "^7.3.8"
   }
 }

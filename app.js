@@ -8,7 +8,7 @@ const $ = (s) => document.querySelector(s),
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;");
 const pages = ["Home", "Allenamento", "Alimentazione", "Progressi", "Altro"],
-  icons = [House,Dumbbell,Utensils,ChartColumn,Ellipsis];
+  icons = [House, Dumbbell, Utensils, ChartColumn, Ellipsis];
 let jump;
 let page = 0,
   actions = [],
@@ -42,13 +42,22 @@ const go = (n) => {
   page = n;
   scrollTo(0, 0);
 };
-const save = () => (cloud ? cloud.save(d) : set(db, d));
+async function save() {
+  await (cloud ? cloud.save(d) : set(db, d));
+  if (d.auto) {
+    const key = db + "-snapshots",
+      copies = (await get(key)) || [];
+    const day = date(now());
+    if (copies[0]?.day !== day)
+      await set(key, [{ day, data: d }, ...copies].slice(0, 3));
+  }
+}
 document.onclick = async (e) => {
   const b = e.target.closest("button[data-i]");
   if (!b || busy) return;
   busy = true;
   try {
-    await actions[b.dataset.i]();
+    await actions[b.dataset.i](b);
     await save();
     render();
   } catch (error) {
@@ -69,10 +78,14 @@ function days() {
       btn("Giorno " + day, () => {
         if (!active(0)) {
           kind = 0;
+          draft = pdf = "";
+          source = [];
           go(5);
           return;
         }
-        const items = structuredClone(active(0).rows.filter((x) => x.day === day));
+        const items = structuredClone(
+          active(0).rows.filter((x) => x.day === day),
+        );
         d.session = {
           day,
           items,
@@ -87,24 +100,61 @@ function days() {
     )
     .join("");
 }
-import {createElement,House,Dumbbell,Utensils,ChartColumn,Ellipsis,CalendarDays,ChefHat,ShoppingCart,TrendingUp,Scale,Salad,CalendarRange} from "lucide"
-const icon=a=>createElement(a).outerHTML
-document.querySelector("strong").innerHTML=icon(Dumbbell)+' Fitness <em>Room</em>'
+import {
+  createElement,
+  House,
+  Dumbbell,
+  Utensils,
+  ChartColumn,
+  Ellipsis,
+  CalendarDays,
+  ChefHat,
+  ShoppingCart,
+  TrendingUp,
+  Scale,
+  Salad,
+  CalendarRange,
+} from "lucide";
+const icon = (a) => createElement(a).outerHTML;
+document.querySelector("strong").innerHTML =
+  icon(Dumbbell) + " Fitness <em>Room</em>";
 function home() {
- const n=d.history.filter(h=>week(h.finish)===week(now())).length
- const shopping=unique(d.menu.map(foodKey))
- const check=d.checks.at(-1)
- const last=d.history.at(-1)
- const target=(action)=>{go(2);jump=action}
- const tile=(a,label,action)=>`<button data-i="${actions.push(action)-1}">${icon(a)}${label}</button>`
- return `<div class="welcome"><h1>${new Date().getHours()<18?'Buongiorno':'Buonasera'}${d.nickname?', '+esc(d.nickname):''} 👋</h1>Pronto per il tuo allenamento?</div>
+  const n = d.history.filter((h) => week(h.finish) === week(now())).length;
+  const shopping = unique(d.menu.map(foodKey));
+  const check = d.checks.at(-1);
+  const last = d.history.at(-1);
+  const target = (action) => {
+    go(2);
+    jump = action;
+  };
+  const tile = (a, label, action) =>
+    `<button data-i="${actions.push(action) - 1}">${icon(a)}${label}</button>`;
+  return `<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}${d.nickname ? ", " + esc(d.nickname) : ""} 👋</h1>Pronto per il tuo allenamento?</div>
  <div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
- ${d.session?`<b>Giorno ${d.session.day}</b>${btn('Riprendi allenamento',()=>go(1),'primary')}`:`<p>${active(0)?'Scegli il giorno':'Importa la scheda per iniziare'}</p><div class="day">${days()}</div>`}</section>
- <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1,2,3].map(i=>`<small>${i<=n?'🟢':'○'} Sessione ${i}</small>`).join('')}</div></section>
- <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad,'Genera pasto',()=>target('single'))}${tile(CalendarDays,'Genera giornata',()=>target('day'))}${tile(CalendarRange,'Genera settimana',()=>target('week'))}${tile(ChefHat,'Meal Prep',()=>target('prep'))}</div></section>
- <section class="shopping"><h2>${icon(ShoppingCart)} Lista della spesa</h2>${shopping.slice(0,3).map(k=>`<small>${d.cart[k]?'✓':'○'} ${esc(k)}</small>`).join('')}${btn(shopping.length?shopping.length+' articoli ›':'Pianifica il menu ›',()=>target('shopping'))}</section>
- <section><h2>${icon(TrendingUp)} Progressi recenti</h2>${last?last.items.slice(0,2).map((x,i)=>`<small>${esc(x.name)} · ${Math.max(...logs(last,i).map(a=>a.kg))} kg</small>`).join(''):'Completa il primo allenamento.'}<br>${btn('Storico esercizi ›',()=>{go(3);jump='library'})}</section>
- <section class="wide"><h2>${icon(Scale)} Check personale</h2><div class="row">${check?`<small>${esc(check.Data)}</small>${[measures[0],measures[2],measures[6]].map(k=>`<div>${k}<br><b>${esc(check[k]||'—')}</b></div>`).join('')}`:'Registra peso e misure quando vuoi.'}${btn('Vedi progressi ›',()=>go(3),'on')}</div></section></div>`
+ ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p><div class="day">${days()}</div>`}</section>
+ <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1, 2, 3].map((i) => `<small>${i <= n ? "🟢" : "○"} Sessione ${i}</small>`).join("")}</div></section>
+ <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad, "Genera pasto", () => target("single"))}${tile(CalendarDays, "Genera giornata", () => target("day"))}${tile(CalendarRange, "Genera settimana", () => target("week"))}${tile(ChefHat, "Meal Prep", () => target("prep"))}</div></section>
+ <section class="shopping"><h2>${icon(ShoppingCart)} Lista della spesa</h2>${shopping
+   .slice(0, 3)
+   .map((k) => `<small>${d.cart[k] ? "✓" : "○"} ${esc(k)}</small>`)
+   .join(
+     "",
+   )}${btn(shopping.length ? shopping.length + " articoli ›" : "Pianifica il menu ›", () => target("shopping"))}</section>
+ <section><h2>${icon(TrendingUp)} Progressi recenti</h2>${
+   last
+     ? last.items
+         .slice(0, 2)
+         .map(
+           (x, i) =>
+             `<small>${esc(x.name)} · ${Math.max(...logs(last, i).map((a) => a.kg))} kg</small>`,
+         )
+         .join("")
+     : "Completa il primo allenamento."
+ }<br>${btn("Storico esercizi ›", () => {
+   go(3);
+   jump = "library";
+ })}</section>
+ <section class="wide"><h2>${icon(Scale)} Check personale</h2><div class="row">${check ? `<small>${esc(check.Data)}</small>${[measures[0], measures[2], measures[6]].map((k) => `<div>${k}<br><b>${esc(check[k] || "—")}</b></div>`).join("")}` : "Registra peso e misure quando vuoi."}${btn("Vedi progressi ›", () => go(3), "on")}</div></section></div>`;
 }
 const logs = (s, i) => s.log.filter((l) => l.i === i);
 function previous(name) {
@@ -122,7 +172,7 @@ function summary(name) {
     .slice(0, 3)
     .map(
       ({ s, x, sets }) =>
-        `<small>${date(s.finish)} · ${x.count} × ${esc(x.reps)} · ${sets.map((l) => l.kg + " kg" + (l.rep ? " × " + esc(l.rep) : "")).join(", ")}</small>`,
+        `<small>${date(s.finish)} · ${esc(x.count)} × ${esc(x.reps)} · ${sets.map((l) => esc(l.kg) + " kg" + (l.rep ? " × " + esc(l.rep) : "")).join(", ")}</small>`,
     )
     .join("");
 }
@@ -130,19 +180,38 @@ function train() {
   const s = d.session;
   if (!s)
     return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${days()}</p></section>${archive(0)}`;
+  if (!s.items[focus]) focus = 0;
   const i = focus,
     x = s.items[i],
     n = logs(s, i).length,
     step = d.steps[x.name] || 2.5;
   const kg = x.kg ?? previous(x.name)[0]?.sets.at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
-  return `<article>Giorno ${s.day} · ${s.log.length}/${s.items.reduce((a, b) => a + b.count, 0)} serie <small id="duration"></small><p>${s.items.map((a, j) => btn((logs(s, j).length === a.count ? "✓ " : "") + a.name, () => (focus = j), i === j ? "on" : "")).join("")}</p></article>
- <section><h2>${esc(x.name)}</h2>${x.count} × ${esc(x.reps)} · Recupero ${x.rest}s · ${esc(x.notes)}${summary(x.name)}
- <p>Serie completate ${n}/${x.count}</p><label>Carico in kg ${x.kg == null ? "(proposta)" : ""}</label>
- <div class="row">${btn("−", () => adjust(-step))}<input style="width:45%" id="kg" type=number min=0 step=any value="${kg}">${btn("+", () => adjust(step))}</div>
+  return `<article>Giorno ${esc(s.day)} · ${s.log.length}/${s.items.reduce((a, b) => a + Number(b.count), 0)} serie <small id="duration"></small><p>${s.items.map((a, j) => btn((logs(s, j).length === a.count ? "✓ " : "") + a.name, () => (focus = j), i === j ? "on" : "")).join("")}</p></article>
+ <section><h2>${esc(x.name)}</h2>${esc(x.count)} × ${esc(x.reps)} · Recupero ${esc(x.rest)}s · ${esc(x.notes)}${summary(x.name)}
+ ${logs(s, i)
+   .map(
+     (v, j) =>
+       `<small>✓ Serie ${j + 1} · ${esc(v.kg)} kg · ${esc(v.rep || "—")} rip.</small>`,
+   )
+   .join(
+     "",
+   )}<p>Serie completate ${n}/${esc(x.count)}</p><label>Carico in kg ${x.kg == null ? "(proposta)" : ""}</label>
+ <div class="row">${btn("−", () => adjust(-step))}<input style="width:45%" id="kg" type=number min=0 step=any value="${esc(kg)}">${btn("+", () => adjust(step))}</div>
  Passo ${[1, 2.5, 5].map((a) => btn(a, () => (d.steps[x.name] = a), step === a ? "on" : "")).join("")}
  <label>Ripetizioni effettive<input id="rep" type=number min=0 placeholder="${esc(x.reps)}" value="${esc(x.rep)}"></label><label>Note<input id="memo" value="${esc(x.memo)}"></label></section>
- <div class="sticky"><center id="timer"></center>${
+ <div class="sticky"><div class="row"><strong id="timer"></strong>${btn(
+   s.paused != null ? "Riprendi" : "Pausa",
+   () => {
+     if (s.paused != null) {
+       s.end = now() + s.paused;
+       delete s.paused;
+     } else s.paused = Math.max(0, s.end - now());
+   },
+ )}${btn("+15 s", () => {
+   if (s.paused != null) s.paused += 15000;
+   else s.end = Math.max(now(), s.end) + 15000;
+ })}</div>${
    n < x.count
      ? btn(
          "Serie completata",
@@ -156,6 +225,7 @@ function train() {
            adjust(0);
            s.log.push({ i, kg: x.kg, rep: $("#rep").value, time: now() });
            x.rep = "";
+           delete s.paused;
            s.end = now() + x.rest * 1000;
            if (n + 1 === x.count) {
              focus = s.items.findIndex((a, j) => logs(s, j).length < a.count);
@@ -175,6 +245,7 @@ function train() {
    s.log.length
      ? btn("Annulla ultima serie", () => {
          focus = s.log.pop().i;
+         delete s.paused;
          s.end = 0;
        })
      : ""
@@ -189,7 +260,7 @@ function tick() {
   if (!$("#timer") || !d.session) return;
   $("#timer").textContent =
     "Recupero · " +
-    Math.max(0, Math.ceil((d.session.end - now()) / 1000)) +
+    Math.max(0, Math.ceil((d.session.paused ?? d.session.end - now()) / 1000)) +
     " s";
   $("#duration").textContent =
     "Durata " + Math.floor((now() - d.session.start) / 60000) + " min";
@@ -200,6 +271,8 @@ document.oninput = (e) => {
     id = e.target.id;
   if (id === "draft") {
     draft = e.target.value;
+    $("#ok").checked = false;
+    verifyDraft();
     return;
   }
   if (page === 1 && x && ["kg", "rep", "memo"].includes(id)) {
@@ -213,7 +286,7 @@ function archive(k) {
     .reverse()
     .map(
       (p, i) =>
-        `<section>${i ? "Archivio" : "Attiva"} · ${date(p.id)} ${p.pdf ? `<a href="${p.pdf}" download="originale.pdf">PDF</a>` : ""}<details><summary>Dettagli</summary><pre>${esc(p.text)}</pre></details></section>`,
+        `<section>${i ? "Archivio" : "Attiva"} · ${date(p.id)} ${p.pdf ? `<a href="${esc(p.pdf)}" download="originale.pdf">PDF</a>` : ""}<details><summary>Dettagli</summary><pre>${esc(p.text)}</pre></details></section>`,
     )
     .join("");
 }
@@ -276,8 +349,8 @@ function parse() {
   return rows;
 }
 function editor() {
-  return `<h2>${kind ? "Dieta" : "Allenamento"} · Verifica</h2><label>PDF locale<input type=file accept="application/pdf" id="file"></label><div class="grid">${pdf ? `<section>Pagina ${preview}/${source.length} ${btn("‹", () => (preview = Math.max(1, preview - 1)))}${btn("›", () => (preview = Math.min(source.length, preview + 1)))}<canvas></canvas></section>` : ""}<section>Una riga per voce, separa i campi con |<p>${formats[kind]}</p>${kind ? "Macro in grammi e kcal per porzione. Stesso pasto e gruppo = alternative. Solo dieta giornaliera ripetibile senza vincoli aggiuntivi o frequenze." : ""}
- <textarea id="draft" rows=11>${esc(draft)}</textarea><small>${source.length ? "Testo non verificato. Correggi ordine, omissioni e formato. Scansioni da trascrivere." : "Inserimento manuale disponibile."}</small><label><input id="ok" type=checkbox> Ho verificato ogni riga e tutti i vincoli del piano.</label>${btn(
+  return `<h2>${kind ? "Dieta" : "Allenamento"} · Verifica</h2><label>PDF locale<input type=file accept="application/pdf" id="file"></label><div class="grid">${pdf ? `<section>Pagina ${preview}/${source.length} ${btn("‹", () => (preview = Math.max(1, preview - 1)))}${btn("›", () => (preview = Math.min(source.length, preview + 1)))}<canvas></canvas>${btn("Leggi pagina con OCR", scan)}<small>Il testo riconosciuto si aggiunge alla bozza. Elimina eventuali duplicati.</small></section>` : ""}<section>Una riga per voce, separa i campi con |<p>${formats[kind]}</p>${kind ? "Macro in grammi e kcal per porzione. Stesso pasto e gruppo = alternative. Solo dieta giornaliera ripetibile senza vincoli aggiuntivi o frequenze." : ""}
+ ${manual()}<textarea id="draft" rows=11>${esc(draft)}</textarea><small>${source.length ? "Testo non verificato. Correggi ordine, omissioni e formato. Per le scansioni usa OCR." : "Inserimento manuale disponibile."}</small><small id="verify"></small><label><input id="ok" type=checkbox> Ho verificato ogni riga e tutti i vincoli del piano.</label>${btn(
    "Conferma e attiva",
    () => {
      const rows = parse();
@@ -336,6 +409,8 @@ function nutrition() {
       "Inserisci dieta",
       () => {
         kind = 1;
+        draft = pdf = "";
+        source = [];
         go(5);
       },
       "primary",
@@ -343,6 +418,11 @@ function nutrition() {
   const meals = unique(plan.rows.map((x) => x.meal));
   function generate(days, only) {
     const excluded = $("#excluded")
+      .value.toLowerCase()
+      .split(",")
+      .map((a) => a.trim())
+      .filter(Boolean);
+    const pantry = $("#pantry")
       .value.toLowerCase()
       .split(",")
       .map((a) => a.trim())
@@ -355,6 +435,7 @@ function nutrition() {
           const choices = rows.filter(
             (x) =>
               x.group === group &&
+              (!pantry.length || pantry.includes(x.name.toLowerCase())) &&
               !excluded.some((v) => x.name.toLowerCase().includes(v)),
           );
           if (!choices.length) throw Error("Nessuna alternativa per " + group);
@@ -368,23 +449,26 @@ function nutrition() {
     d.offset = (d.offset || 0) + 1;
     d.menu = menu;
     d.cart = {};
+    d.pantry = $("#pantry").value;
     d.excluded = $("#excluded").value;
   }
   const list = new Map();
   for (const x of d.menu)
     list.set(foodKey(x), (list.get(foodKey(x)) || 0) + x.qty);
-  return `<section><label>Escludi nomi separati da virgola<input id="excluded" value="${esc(d.excluded)}"></label><small>Filtro testuale. Non verifica allergeni o ingredienti nascosti. Rigenera dopo ogni modifica.</small>
+  return `<section><label>Cosa ho in casa · nomi esatti separati da virgola<input id="pantry" value="${esc(d.pantry)}" placeholder="Lascia vuoto per usare tutta la dieta"></label><label>Escludi nomi separati da virgola<input id="excluded" value="${esc(d.excluded)}"></label><small>Filtro testuale. Non verifica allergeni o ingredienti nascosti. Rigenera dopo ogni modifica.</small>
  ${btn("Giornata", () => generate(1))}${btn("Settimana", () => generate(7))}<p id="single">Singolo pasto</p>${meals.map((m) => btn(m, () => generate(1, m))).join("")}</section>
  ${unique(d.menu.map((x) => x.day))
    .map((day) => {
      const rows = d.menu.filter((x) => x.day === day);
-     return `<section><h2>Giorno ${day}</h2>${unique(rows.map((x) => x.meal))
+     return `<section><h2>Giorno ${esc(day)}</h2>${unique(
+       rows.map((x) => x.meal),
+     )
        .map((m) => {
          const meal = rows.filter((x) => x.meal === m);
          return `<h3>${esc(m)}</h3>${meal
            .map(
              (x) =>
-               `<p>${esc(x.name)} · ${x.qty} ${esc(x.unit)} (${esc(x.state)}) ${
+               `<p>${esc(x.name)} · ${esc(x.qty)} ${esc(x.unit)} (${esc(x.state)}) ${
                  x.choices.length > 1
                    ? btn("Sostituisci", () => {
                        Object.assign(
@@ -399,7 +483,7 @@ function nutrition() {
                    : ""
                }</p>`,
            )
-           .join("")}<small>${totals(meal)}</small>`;
+           .join("")}<small>${totals(meal)}</small>${recipe(meal)}`;
        })
        .join("")}<p>Totale pianificato · ${totals(rows)}</p></section>`;
    })
@@ -415,7 +499,7 @@ function nutrition() {
                i,
            );
            return group.length
-             ? `<p>Giorni ${unique(group.map((x) => x.day)).join(", ")}</p>${unique(
+             ? `<p>Giorni ${unique(group.map((x) => Number(x.day))).join(", ")}</p>${unique(
                  group.map(foodKey),
                )
                  .map((key) => {
@@ -427,7 +511,7 @@ function nutrition() {
          },
        ).join("")}</section>`
      : ""
- }${archive(1)}`;
+ }${cookbook()}${archive(1)}`;
 }
 const measures = [
   "Peso (kg)",
@@ -458,7 +542,7 @@ function progress() {
     })
     .join(
       "",
-    )}${d.checks.map((r) => esc(r.Data + " " + r.Note)).join("<br>")}<h2 id="library">Biblioteca esercizi</h2>${unique(
+    )}${d.checks.map((r) => esc(r.Data + " " + r.Note)).join("<br>")}${frequency()}<h2 id="library">Biblioteca esercizi</h2>${unique(
     d.plans[0].flatMap((p) => p.rows.map((x) => x.name)),
   )
     .map((name) => `<section>${esc(name)}${summary(name)}</section>`)
@@ -483,7 +567,10 @@ async function backup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 function more() {
-  return `<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome",()=>d.nickname=$("#nickname").value.trim())}</section><section><h2>Documenti</h2>${["Scheda allenamento", "Dieta"]
+  return `<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
+    "Scheda allenamento",
+    "Dieta",
+  ]
     .map(
       (label, k) =>
         btn(label, () => {
@@ -495,12 +582,30 @@ function more() {
     )
     .join(
       "",
-    )}</section><section><h2>Archivio locale</h2>Prototipo per dati di prova. Dati e PDF rimangono nel browser su questo dispositivo. ${cloud ? btn("Esci", () => cloud.logout()) + " Archivio persistente per dispositivo personale." : "Nessun accesso protetto o sincronizzazione."} Conserva le copie in uno spazio privato, il file non è cifrato.<p>${btn("Esporta backup", backup)}</p><label>Ripristina copia personale<input type=file id="restore" accept=".backup"></label></section>`;
+    )}</section><section><h2>Archivio locale</h2>I PDF rimangono nel browser su questo dispositivo. Usa soltanto dispositivi personali. ${cloud ? btn("Esci", () => cloud.logout()) + " Archivio persistente per dispositivo personale." : "Nessun accesso protetto o sincronizzazione."} Conserva le copie in uno spazio privato, il file non è cifrato.<p>${btn(d.auto ? "Disattiva copie locali" : "Attiva copie locali", () => (d.auto = !d.auto))}${btn(
+    "Recupera copia locale",
+    async () => {
+      const copies = (await get(db + "-snapshots")) || [];
+      if (!copies.length) throw Error("Non ci sono ancora copie");
+      const choice = prompt(
+        copies.map((c, i) => i + 1 + " · " + c.day).join("\n") +
+          "\nNumero copia",
+      );
+      if (
+        copies[+choice - 1] &&
+        confirm("Sostituire i dati con la copia scelta?")
+      ) {
+        await set(db + "-precedente", d);
+        d = copies[+choice - 1].data;
+        go(0);
+      }
+    },
+  )}<small>Opzionale. Una copia al primo salvataggio del giorno, ultime tre giornate. La cancellazione del browser elimina anche le copie.</small></p><p>${btn("Esporta backup", backup)}</p><label>Ripristina copia personale<input type=file id="restore" accept=".backup"></label></section>`;
 }
 function render() {
   actions = [];
   $("main").innerHTML =
-    (page?`<h1>${pages[page] || "Importazione"}</h1>`:"") +
+    (page ? `<h1>${pages[page] || "Importazione"}</h1>` : "") +
     [home, train, nutrition, progress, more, editor][page]();
   $("nav").innerHTML = pages
     .map(
@@ -511,12 +616,24 @@ function render() {
   if (!cloud)
     $("#status").textContent =
       "Solo locale · " + (navigator.onLine ? "Online" : "Offline");
-  if(jump){
- const dest=jump;jump=null;
- if(page===2&&active(1)&&['week','day'].includes(dest))setTimeout(()=>[...document.querySelectorAll('main button')].find(b=>b.textContent===(dest==='week'?'Settimana':'Giornata'))?.click(),0)
- else document.getElementById(dest)?.scrollIntoView()
- }
- tick();
+  if (jump) {
+    const dest = jump;
+    jump = null;
+    if (page === 2 && active(1) && ["week", "day"].includes(dest))
+      setTimeout(
+        () =>
+          [...document.querySelectorAll("main button")]
+            .find(
+              (b) =>
+                b.textContent === (dest === "week" ? "Settimana" : "Giornata"),
+            )
+            ?.click(),
+        0,
+      );
+    else document.getElementById(dest)?.scrollIntoView();
+  }
+  verifyDraft();
+  tick();
   if ($("canvas")) {
     const canvas = $("canvas");
     doc.getPage(preview).then((p) => {
@@ -529,6 +646,7 @@ function render() {
 }
 document.onchange = async (e) => {
   const t = e.target;
+  if (t.id === "ok") verifyDraft();
   try {
     if (t.id === "file" && t.files.length) await readPDF(t.files[0]);
     if (t.dataset.key) {
@@ -540,6 +658,19 @@ document.onchange = async (e) => {
       if (obj.version !== 1 || (await hash(obj.data)) !== obj.hash)
         throw Error("Copia non valida");
       const next = JSON.parse(obj.data);
+      if (
+        !next ||
+        !Array.isArray(next.plans) ||
+        !next.plans.every(Array.isArray) ||
+        !Array.isArray(next.menu) ||
+        !next.cart ||
+        !next.steps ||
+        (next.session &&
+          (!Array.isArray(next.session.items) ||
+            !next.session.items.length ||
+            !Array.isArray(next.session.log)))
+      )
+        throw Error("Archivio incompleto");
       if (
         !Array.isArray(next.history) ||
         !Array.isArray(next.checks) ||
@@ -578,3 +709,129 @@ if (!cloud)
     ($("#status").textContent =
       "Solo locale · " + (navigator.onLine ? "Online" : "Offline"));
 render();
+
+function manual() {
+  const labels = formats[kind].split(" | ");
+  return `<details><summary>Aggiungi una riga guidata</summary><div class="grid">${labels.map((l, i) => `<label>${esc(l)}<input id="field${i}" autocomplete=off></label>`).join("")}</div>${btn(
+    "Aggiungi alla verifica",
+    () => {
+      const values = labels.map((_, i) => $("#field" + i).value.trim());
+      if (values.some((v, i) => v.includes("|") || (!v && (kind || i < 5))))
+        throw Error("Completa i campi obbligatori");
+      draft = (draft.trim() + "\n" + values.join(" | ")).trim();
+    },
+  )}</details>${btn("Esempio fittizio", () => {
+    if (draft && !confirm("Sostituire il testo in bozza con dati di prova?"))
+      return;
+    pdf = "";
+    source = [];
+    draft = kind
+      ? "Colazione | Frutta | Mela | 100 | g | crudo | 52 | 0.3 | 14 | 0.2\nColazione | Frutta | Pera | 90 | g | crudo | 51 | 0.3 | 14 | 0.1\nColazione | Latticini | Yogurt | 125 | g | NA | 80 | 5 | 6 | 4"
+      : "1 | Panca piana | 3 | 10 | 90\n1 | Rematore | 2 | 10 | 60\n2 | Leg press | 3 | 8 | 90\n3 | Crunch | 3 | 12 | 60";
+  })}${btn("Controlla righe", () => {
+    const rows = parse();
+    alert(
+      rows.length +
+        " righe complete. Verifica anche il contenuto prima di confermare.",
+    );
+  })}`;
+}
+function recipe(meal) {
+  const key = JSON.stringify([
+    active(1).id,
+    meal.map((x) => [x.name, x.qty, x.unit, x.state]),
+  ]);
+  const old = d.recipes?.find((r) => r.key === key);
+  const title = old?.title || meal.map((x) => x.name).join(" e ");
+  return `<details><summary>${old?.star ? "★ " : ""}Ricetta · ${esc(title)}</summary>
+ <label>Nome<input value="${esc(title)}"></label><label>Minuti<input type=number min=1 value="${esc(old?.minutes)}"></label>
+ <label>Procedimento con i soli ingredienti previsti<textarea>${esc(old?.steps)}</textarea></label>
+ <label><input type=checkbox ${old?.star ? "checked" : ""}> Preferita</label>
+ ${btn("Salva ricetta", (b) => {
+   const [name, time, text, star] = b
+     .closest("details")
+     .querySelectorAll("input,textarea");
+   if (!name.value.trim() || !(+time.value > 0) || !text.value.trim())
+     throw Error("Completa nome, tempo e procedimento");
+   d.recipes = [
+     ...(d.recipes || []).filter((r) => r.key !== key),
+     {
+       key,
+       title: name.value,
+       minutes: time.value,
+       steps: text.value,
+       star: star.checked,
+       plan: active(1).id,
+       ingredients: meal.map(
+         (x) => x.name + " " + x.qty + " " + x.unit + " " + x.state,
+       ),
+       total: totals(meal),
+     },
+   ];
+ })}</details>`;
+}
+function cookbook() {
+  const list = (d.recipes || [])
+    .filter((r) => r.plan === active(1).id)
+    .sort((a, b) => Number(b.star) - Number(a.star));
+  return `<section><h2>Ricettario personale</h2>${list.length ? list.map((r) => `<details><summary>${r.star ? "★ " : ""}${esc(r.title)} · ${esc(r.minutes)} min</summary>${esc(r.ingredients.join(", "))}<p>${esc(r.steps)}</p><small>${esc(r.total)}</small></details>`).join("") : "Apri Ricetta sotto un pasto pianificato per aggiungere una preparazione."}</section>`;
+}
+function frequency() {
+  const counts = new Map();
+  for (const s of d.history) {
+    const key =
+      d.period === "annual"
+        ? new Date(s.finish).getFullYear()
+        : d.period === "monthly"
+          ? date(s.finish).slice(3)
+          : date(week(s.finish));
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return `<section><h2>Frequenza allenamenti</h2>${["Settimana", "Mese", "Anno"].map((m, i) => btn(m, () => (d.period = ["weekly", "monthly", "annual"][i]))).join("")}${[...counts].map(([k, v]) => `<small>${k} · ${v}</small><progress max="${Math.max(...counts.values())}" value="${v}"></progress>`).join("")}</section>`;
+}
+
+async function scan(button) {
+  const pageNumber = preview;
+  button.textContent = "Lettura in corso…";
+  let reader;
+  try {
+    const { createWorker } = await import("tesseract.js");
+    const root = new URL("./", document.baseURI).href;
+    reader = await createWorker("ita", 1, {
+      workerPath: root + "ocr.js",
+      workerBlobURL: false,
+      corePath: root + "ocr-core.js",
+      langPath: root,
+    });
+    const p = await doc.getPage(pageNumber);
+    const canvas = document.createElement("canvas");
+    const viewport = p.getViewport({
+      scale: Math.min(2.5, 2400 / Math.max(p.view[2], p.view[3])),
+    });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    await p.render({ canvas, viewport }).promise;
+    const { data } = await reader.recognize(canvas);
+    if (!data.text.trim())
+      throw Error("Nessun testo rilevato. Puoi trascriverlo manualmente.");
+    draft = ($("#draft").value.trim() + "\n" + data.text.trim()).trim();
+  } finally {
+    button.textContent = "Leggi pagina con OCR";
+    if (reader) await reader.terminate();
+  }
+}
+function verifyDraft() {
+  const target = $("#verify");
+  if (!target) return;
+  try {
+    const rows = parse();
+    target.textContent =
+      rows.length +
+      " righe complete · " +
+      ($("#ok").checked ? "verificate" : "da verificare");
+    target.style.color = $("#ok").checked ? "#51ffb2" : "#65cdff";
+  } catch (err) {
+    target.textContent = err.message;
+    target.style.color = draft.trim() ? "#ffbb6e" : "#ff9595";
+  }
+}
