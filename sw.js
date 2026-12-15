@@ -1,4 +1,4 @@
-const key='fitness-1797323249245'
-self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(['./',...["./192.png","./512.png","./app.webmanifest","./fit-0.webp","./fit-1.webp","./fit-2.webp","./fit-3.webp","./index.html","./assets/fit-0-DmV8DoUF.webp","./assets/fit-1-CBjawlsg.webp","./assets/fit-2-DnvM9pN7.webp","./assets/fit-3-fze0C5GG.webp","./assets/index-BkLZQLtg.js","./assets/index-CxNqgnZK.css","./assets/pdf-B75MOh95.js","./assets/pdf.worker.min-iDqQPrd3.mjs"]])))
+const key='fitness-1797323562607'
+self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(['./',...["./192.png","./512.png","./app.webmanifest","./index.html","./ita.traineddata.gz","./licenses.txt","./ocr-core.js","./ocr.js","./assets/fit-0-DmV8DoUF.webp","./assets/fit-1-CBjawlsg.webp","./assets/fit-2-DnvM9pN7.webp","./assets/fit-3-fze0C5GG.webp","./assets/index-BWXhx1lp.js","./assets/index-CGJhmVNg.js","./assets/index-Db8jmR82.css","./assets/pdf-B75MOh95.js","./assets/pdf.worker.min-iDqQPrd3.mjs"]])))
 self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('fitness-')&&k!==key).map(k=>caches.delete(k)))))
 self.onfetch=e=>{if(e.request.url.startsWith(self.registration.scope))e.respondWith(caches.open(key).then(async c=>await c.match(e.request,{ignoreVary:true})||fetch(e.request)))}
