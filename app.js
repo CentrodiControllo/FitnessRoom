@@ -388,17 +388,17 @@ function editor() {
  )}</section></div>`;
 }
 let doc;
-async function readPDF(file) {
+async function readPDF(file,type) {
   const lib = await import("pdfjs-dist");
   lib.GlobalWorkerOptions.workerSrc = worker;
   const data = new Uint8Array(await file.arrayBuffer());
   if (new TextDecoder().decode(data.slice(0, 5)) !== "%PDF-")
     throw Error("PDF non valido");
-  doc = await lib.getDocument({ data, isEvalSupported: false }).promise;
-  source = [];
-  for (let i = 1; i <= doc.numPages; i++) {
-    const content = await (await doc.getPage(i)).getTextContent();
-    source.push(
+  const nextDoc = await lib.getDocument({ data, isEvalSupported: false }).promise;
+  const lines = [];
+  for (let i = 1; i <= nextDoc.numPages; i++) {
+    const content = await (await nextDoc.getPage(i)).getTextContent();
+    lines.push(
       content.items.map((t) => t.str + (t.hasEOL ? "\n" : " ")).join(""),
     );
   }
@@ -408,6 +408,7 @@ async function readPDF(file) {
     r.onerror = reject;
     r.readAsDataURL(new Blob([file], { type: "application/pdf" }));
   });
+  doc=nextDoc;source=lines;kind=type;go(5);
   draft = source.join("\n");
   preview = 1;
   render();
@@ -679,7 +680,7 @@ function render() {
   actions = [];
   $("main").innerHTML =
     (page ? `<h1>${pages[page] || "Importazione"}</h1>` : "") +
-    [home, train, nutrition, progress, more, editor, reviewPlans][page]();
+    [home, train, nutrition, progress, more, editor, reviewPlans, pdfChoice][page]();
   $("nav").innerHTML = pages
     .map(
       (p, i) =>
@@ -721,8 +722,8 @@ document.onchange = async (e) => {
   const t = e.target;
   if (t.id === "ok") verifyDraft();
   try {
-    if (t.id === "bundle" && t.files.length) {
-      await loadPlans(t.files[0]);
+    if (["file","bundle"].includes(t.id) && t.files.length) {
+      const file=t.files[0];t.value="";await importFile(file,t.id);
       return;
     }
     if (t.id === "block") {
@@ -736,13 +737,16 @@ document.onchange = async (e) => {
       render();
       return;
     }
-    if (t.id === "file" && t.files.length) await readPDF(t.files[0]);
+
     if (t.dataset.key) {
       d.cart[t.dataset.key] = t.checked;
       await save();
     }
     if (t.id === "restore" && t.files.length) {
-      const obj = JSON.parse(await t.files[0].text());
+      const file=t.files[0];t.value="";
+      if(await file.slice(0,5).text()==="%PDF-")return await importFile(file,"restore");
+      const obj = JSON.parse(await file.text());
+      if(obj?.version==="plans-1")return await loadPlans(obj);
       if (obj.version !== 1 || (await hash(obj.data)) !== obj.hash)
         throw Error("Copia non valida");
       const next = JSON.parse(obj.data);
@@ -790,7 +794,7 @@ document.onchange = async (e) => {
       }
     }
   } catch (err) {
-    alert(err.message);
+    alert(err instanceof SyntaxError?"Archivio illeggibile. Verifica il file selezionato.":err.message);
   }
 };
 if (!cloud)
@@ -926,12 +930,43 @@ function verifyDraft() {
 }
 
 let incoming;
+let selectedPDF;
 function planInput() {
-  return `<details open><summary>Importa piani privati</summary><small>${cloud ? "I piani confermati saranno sincronizzati. PDF solo locali." : "Archivio locale non cifrato, senza sincronizzazione."}</small><label>File .fitness · solo su un dispositivo personale<input type=file id="bundle" accept=".fitness"></label></details>`;
+  return `<section class="import"><h2>Importa piani privati</h2>
+  ${!cloud&&page===0?`<p>Per ritrovare i piani sugli altri dispositivi, accedi prima di importarli.</p>${btn("Accedi con Firebase",()=>{localStorage.setItem("fitness-account-mode","on");location.reload()},"primary")}`:""}
+  <label>Pacchetto .fitness o singolo PDF<input type="file" id="bundle"></label>
+  <small>Il pacchetto contiene entrambi i piani già organizzati. Con un PDF singolo dovrai sistemare e verificare le righe.</small>
+  <small>${cloud?"I piani confermati saranno sincronizzati. PDF solo locali.":"Solo locale · i dati restano su questo dispositivo."}</small></section>`;
 }
-async function loadPlans(file) {
-  const box = JSON.parse(await file.text());
-
+function pdfChoice(){
+  const open=async type=>{
+    await readPDF(selectedPDF,type);
+    selectedPDF=null;
+  };
+  return `<section><h2>Hai scelto un PDF</h2><p>${esc(selectedPDF.name)}</p>
+    <p>Quale piano contiene?</p>
+    ${btn("Scheda di allenamento",()=>open(0),"primary")}
+    ${btn("Dieta",()=>open(1),"primary")}
+    <p>Se hai già il pacchetto .fitness, puoi caricare i due piani insieme senza riscrivere le righe.</p>
+    ${btn("Scegli un altro file",()=>{selectedPDF=null;go(0)})}</section>`;
+}
+async function importFile(file,from){
+  const header=await file.slice(0,5).text();
+  if(header==="%PDF-"){
+    if(from==="file")return readPDF(file,kind);
+    selectedPDF=file;
+    go(7);
+    render();
+    return;
+  }
+  let box;
+  try { box=JSON.parse(await file.text()) }
+  catch { throw Error("File non riconosciuto. Scegli un PDF o il pacchetto .fitness scaricato.") }
+  if(box?.version==="plans-1")return loadPlans(box);
+  if(box?.version===1)throw Error("Questo è un backup. Usa Altro → Ripristina copia personale.");
+  throw Error("Scegli un pacchetto .fitness valido oppure un PDF.");
+}
+async function loadPlans(box) {
   if (box.version !== "plans-1" || (await hash(box.data)) !== box.hash)
     throw Error("Archivio dei piani non valido");
   const pair = JSON.parse(box.data);
