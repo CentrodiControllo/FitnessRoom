@@ -122,35 +122,35 @@ function week(t) {
 }
 function days() {
   return [1, 2, 3]
-    .map((day) =>
-      btn("Giorno " + day, () => {
-        if (!active(0)) {
-          kind = 0;
-          draft = pdf = "";
-          source = [];
-          go(5);
-          return;
-        }
-        const items = structuredClone(
-          active(0).rows.filter((x) => x.day === day),
-        );
-        const trainingWeek = applyWeek(items);
-        d.session = {
-          id: crypto.randomUUID(),
-          trainingWeek,
-          day,
-          trial: !!$("#trial")?.checked,
-          items,
-          start: now(),
-          version: active(0).id,
-          log: [],
-          end: 0,
-        };
-        focus = 0;
-        go(1);
-      }),
-    )
+    .map((day) => btn("Giorno " + day, () => startDay(day)))
     .join("");
+}
+function startDay(day) {
+  if (d.session) return go(1);
+  if (!active(0)) {
+    kind = 0;
+    draft = pdf = "";
+    source = [];
+    go(5);
+    return;
+  }
+  const items = structuredClone(
+    active(0).rows.filter((x) => x.day === day),
+  );
+  const trainingWeek = applyWeek(items);
+  d.session = {
+    id: crypto.randomUUID(),
+    trainingWeek,
+    day,
+    trial: !!$("#trial")?.checked,
+    items,
+    start: now(),
+    version: active(0).id,
+    log: [],
+    end: 0,
+  };
+  focus = 0;
+  go(1);
 }
 import {
   createElement,
@@ -175,7 +175,15 @@ import {
 } from "lucide";
 const icon = (a) => createElement(a).outerHTML;
 function home() {
-  const n = d.history.filter((h) => week(h.finish) === week(now())).length;
+  const monday = week(now());
+  const sessions = d.history.filter((h) => week(h.finish) === monday);
+  const n = sessions.length;
+  const plan = active(0);
+  const nextDay = plan && !d.session && n > 0 && n < 3 &&
+    [1, 2, 3].find((day) =>
+      plan.rows.some((row) => row.day === day) &&
+      !sessions.some((h) => h.version === plan.id && h.day === day)
+    );
   const shopping = unique(d.menu.filter((x) => !x.free).map(foodKey));
   const check = d.checks.at(-1);
   const last = d.history.at(-1);
@@ -189,6 +197,10 @@ function home() {
  ${!active(0) && !active(1) ? planInput() : ""}<div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
  ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}${pdfTools(active(0), 0)}</section>
  <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1, 2, 3].map((i) => `<small>${i <= n ? "🟢" : "○"} Sessione ${i}</small>`).join("")}</div>${
+   nextDay
+     ? btn("Continua · Giorno " + nextDay, () => startDay(nextDay), "primary")
+     : ""
+ }${
    last && !d.session
      ? btn("Gestisci allenamenti", () => {
          go(1);
