@@ -1,20 +1,33 @@
+import { workoutTable, exerciseFields } from "./workout-table.js";
 import { get, set } from "idb-keyval";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 if (import.meta.env.PROD && navigator.serviceWorker) {
-  navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}).then(reg=>{
-    function offer(){
-      if(!reg.waiting||!navigator.serviceWorker.controller||document.querySelector("#upgrade"))return
-      const link=document.createElement("a")
-      link.id="upgrade"
-      link.href="./aggiorna.html"
-      link.textContent="Aggiornamento disponibile · apri la nuova versione"
-      document.querySelector("header").after(link)
-    }
-    function watch(){reg.installing?.addEventListener("statechange",()=>setTimeout(offer,0))}
-    reg.addEventListener("updatefound",watch)
-    watch()
-    offer()
-  }).catch(()=>{})
+  navigator.serviceWorker
+    .register("./sw.js", { updateViaCache: "none" })
+    .then((reg) => {
+      function offer() {
+        if (
+          !reg.waiting ||
+          !navigator.serviceWorker.controller ||
+          document.querySelector("#upgrade")
+        )
+          return;
+        const link = document.createElement("a");
+        link.id = "upgrade";
+        link.href = "./aggiorna.html";
+        link.textContent = "Aggiornamento disponibile · apri la nuova versione";
+        document.querySelector("header").after(link);
+      }
+      function watch() {
+        reg.installing?.addEventListener("statechange", () =>
+          setTimeout(offer, 0),
+        );
+      }
+      reg.addEventListener("updatefound", watch);
+      watch();
+      offer();
+    })
+    .catch(() => {});
 }
 const $ = (s) => document.querySelector(s),
   esc = (s) =>
@@ -304,6 +317,8 @@ document.oninput = (e) => {
     id = e.target.id;
   if (id === "draft") {
     draft = e.target.value;
+    if ($("#workout-summary"))
+      $("#workout-summary").innerHTML = workoutSummary();
     $("#ok").checked = false;
     verifyDraft();
     return;
@@ -345,15 +360,15 @@ function parse() {
           [1, 2, 3].includes(num(0)) &&
           Number.isInteger(num(2)) &&
           num(2) > 0 &&
-          Number.isFinite(num(4)) &&
-          num(4) >= 0
+          (a[4] === "NA" || (Number.isFinite(num(4)) && num(4) >= 0))
         )
           return {
             day: num(0),
             name: a[1],
             count: num(2),
             reps: a[3],
-            rest: num(4),
+            rest: a[4] === "NA" ? null : num(4),
+            ...exerciseFields(a[3], a[5]),
             notes: a[5],
           };
         if (
@@ -379,10 +394,43 @@ function parse() {
     (!kind && [1, 2, 3].some((day) => !rows.some((x) => x.day === day)))
   )
     throw Error(kind ? "Inserisci la dieta" : "Inserisci tutti e tre i giorni");
+  if (!kind)
+    rows.forEach((row, i) => {
+      if (row.sequence && row.sequence.length !== row.count)
+        throw Error("Controlla la sequenza alla riga " + (i + 1));
+      if (row.pair) {
+        const other = rows[i + row.pair];
+        if (
+          other?.pair !== -row.pair ||
+          other.day !== row.day ||
+          other.count !== row.count
+        )
+          throw Error("Controlla la superserie alla riga " + (i + 1));
+      }
+    });
   return rows;
 }
+function workoutSummary() {
+  try {
+    const rows = parse();
+    return [1, 2, 3]
+      .map((day) => {
+        const group = rows.filter((row) => row.day === day);
+        return `<details><summary>Giorno ${day} · ${group.length} esercizi</summary>${group
+          .map(
+            (x) =>
+              `<p>${esc(x.name)} · ${x.count} × ${esc(x.reps)}<small>${x.rest == null ? "Recupero non cronometrato" : x.rest + " s"} · ${esc(x.notes)}</small></p>`,
+          )
+          .join("")}</details>`;
+      })
+      .join("");
+  } catch {
+    return "";
+  }
+}
 function editor() {
-  return `<h2>${kind ? "Dieta" : "Allenamento"} · Verifica</h2><label>PDF locale<input type=file accept="application/pdf" id="file"></label><div class="grid">${pdf ? `<section>Pagina ${preview}/${source.length} ${btn("‹", () => (preview = Math.max(1, preview - 1)))}${btn("›", () => (preview = Math.min(source.length, preview + 1)))}<canvas></canvas>${btn("Leggi pagina con OCR", scan)}<small>Il testo riconosciuto si aggiunge alla bozza. Elimina eventuali duplicati.</small></section>` : ""}<section>Una riga per voce, separa i campi con |<p>${formats[kind]}</p>${kind ? "Macro in grammi e kcal per porzione. Stesso pasto e gruppo = alternative. Solo dieta giornaliera ripetibile senza vincoli aggiuntivi o frequenze." : ""}
+  const recognized = !kind && pdf && draft.includes("[p.");
+  return `<h2>${kind ? "Dieta" : "Allenamento"} · Verifica</h2><label>PDF locale<input type=file accept="application/pdf" id="file"></label><div class="grid">${pdf ? `<section>Pagina ${preview}/${source.length} ${btn("‹", () => (preview = Math.max(1, preview - 1)))}${btn("›", () => (preview = Math.min(source.length, preview + 1)))}<canvas></canvas>${btn("Leggi pagina con OCR", scan)}<small>Il testo riconosciuto si aggiunge alla bozza. Elimina eventuali duplicati.</small></section>` : ""}<section>${recognized ? `<h2>Scheda riconosciuta</h2><p>Apri i tre giorni e confrontali con il PDF. Le ripetizioni separate da / seguono i blocchi di tre settimane. SS indica una superserie. NA lascia il timer spento.</p><div id="workout-summary">${workoutSummary()}</div>` : ""}Una riga per voce, separa i campi con |<p>${formats[kind]}</p>${kind ? "Macro in grammi e kcal per porzione. Stesso pasto e gruppo = alternative. Solo dieta giornaliera ripetibile senza vincoli aggiuntivi o frequenze." : ""}
  ${manual()}<textarea id="draft" rows=11>${esc(draft)}</textarea><small>${source.length ? "Testo non verificato. Correggi ordine, omissioni e formato. Per le scansioni usa OCR." : "Inserimento manuale disponibile."}</small><small id="verify"></small><label><input id="ok" type=checkbox> Ho verificato ogni riga e tutti i vincoli del piano.</label>${btn(
    "Conferma e attiva",
    () => {
@@ -391,6 +439,7 @@ function editor() {
      if (!kind && d.session)
        throw Error("Concludi la sessione prima di cambiare scheda");
      d.plans[kind].push({ id: now(), pdf, text: draft, rows });
+     if (!kind) d.block = 0;
      if (kind) {
        d.menu = [];
        d.cart = {};
@@ -403,16 +452,29 @@ function editor() {
  )}</section></div>`;
 }
 let doc;
-async function readPDF(file,type) {
+async function readPDF(file, type) {
   const lib = await import("pdfjs-dist");
   lib.GlobalWorkerOptions.workerSrc = worker;
   const data = new Uint8Array(await file.arrayBuffer());
   if (new TextDecoder().decode(data.slice(0, 5)) !== "%PDF-")
     throw Error("PDF non valido");
-  const nextDoc = await lib.getDocument({ data, isEvalSupported: false }).promise;
-  const lines = [];
+  const nextDoc = await lib.getDocument({ data, isEvalSupported: false })
+    .promise;
+  const lines = [],
+    pages = [];
   for (let i = 1; i <= nextDoc.numPages; i++) {
-    const content = await (await nextDoc.getPage(i)).getTextContent();
+    const sheet = await nextDoc.getPage(i);
+    const content = await sheet.getTextContent();
+    if (!type)
+      pages.push(
+        content.items
+          .filter((t) => t.str?.trim())
+          .map((t) => [
+            Math.round(t.transform[4]),
+            Math.round(sheet.view[3] - t.transform[5]),
+            t.str.trim(),
+          ]),
+      );
     lines.push(
       content.items.map((t) => t.str + (t.hasEOL ? "\n" : " ")).join(""),
     );
@@ -423,8 +485,11 @@ async function readPDF(file,type) {
     r.onerror = reject;
     r.readAsDataURL(new Blob([file], { type: "application/pdf" }));
   });
-  doc=nextDoc;source=lines;kind=type;go(5);
-  draft = source.join("\n");
+  doc = nextDoc;
+  source = lines;
+  kind = type;
+  go(5);
+  draft = (!type && workoutTable(pages)) || source.join("\n");
   preview = 1;
   render();
 }
@@ -695,7 +760,9 @@ function render() {
   actions = [];
   $("main").innerHTML =
     (page ? `<h1>${pages[page] || "Importazione"}</h1>` : "") +
-    [home, train, nutrition, progress, more, editor, reviewPlans, pdfChoice][page]();
+    [home, train, nutrition, progress, more, editor, reviewPlans, pdfChoice][
+      page
+    ]();
   $("nav").innerHTML = pages
     .map(
       (p, i) =>
@@ -737,8 +804,10 @@ document.onchange = async (e) => {
   const t = e.target;
   if (t.id === "ok") verifyDraft();
   try {
-    if (["file","bundle"].includes(t.id) && t.files.length) {
-      const file=t.files[0];t.value="";await importFile(file,t.id);
+    if (["file", "bundle"].includes(t.id) && t.files.length) {
+      const file = t.files[0];
+      t.value = "";
+      await importFile(file, t.id);
       return;
     }
     if (t.id === "block") {
@@ -758,10 +827,12 @@ document.onchange = async (e) => {
       await save();
     }
     if (t.id === "restore" && t.files.length) {
-      const file=t.files[0];t.value="";
-      if(await file.slice(0,5).text()==="%PDF-")return await importFile(file,"restore");
+      const file = t.files[0];
+      t.value = "";
+      if ((await file.slice(0, 5).text()) === "%PDF-")
+        return await importFile(file, "restore");
       const obj = JSON.parse(await file.text());
-      if(obj?.version==="plans-1")return await loadPlans(obj);
+      if (obj?.version === "plans-1") return await loadPlans(obj);
       if (obj.version !== 1 || (await hash(obj.data)) !== obj.hash)
         throw Error("Copia non valida");
       const next = JSON.parse(obj.data);
@@ -809,7 +880,11 @@ document.onchange = async (e) => {
       }
     }
   } catch (err) {
-    alert(err instanceof SyntaxError?"Archivio illeggibile. Verifica il file selezionato.":err.message);
+    alert(
+      err instanceof SyntaxError
+        ? "Archivio illeggibile. Verifica il file selezionato."
+        : err.message,
+    );
   }
 };
 if (!cloud)
@@ -939,7 +1014,10 @@ function verifyDraft() {
       ($("#ok").checked ? "verificate" : "da verificare");
     target.style.color = $("#ok").checked ? "#51ffb2" : "#65cdff";
   } catch (err) {
-    target.textContent = err.message;
+    target.textContent =
+      source.length && !draft.includes("|")
+        ? "Il testo del PDF non è ancora diviso in campi. Per caricare entrambi i piani già organizzati seleziona il file .fitness dalla Home."
+        : err.message;
     target.style.color = draft.trim() ? "#ffbb6e" : "#ff9595";
   }
 }
@@ -948,37 +1026,57 @@ let incoming;
 let selectedPDF;
 function planInput() {
   return `<section class="import"><h2>Importa piani privati</h2>
-  ${!cloud&&page===0?`<p>Per ritrovare i piani sugli altri dispositivi, accedi prima di importarli.</p>${btn("Accedi con Firebase",()=>{localStorage.setItem("fitness-account-mode","on");location.reload()},"primary")}`:""}
+  ${
+    !cloud && page === 0
+      ? `<p>Per ritrovare i piani sugli altri dispositivi, accedi prima di importarli.</p>${btn(
+          "Accedi con Firebase",
+          () => {
+            localStorage.setItem("fitness-account-mode", "on");
+            location.reload();
+          },
+          "primary",
+        )}`
+      : ""
+  }
   <label>Pacchetto .fitness o singolo PDF<input type="file" id="bundle"></label>
   <small>Il pacchetto contiene entrambi i piani già organizzati. Con un PDF singolo dovrai sistemare e verificare le righe.</small>
-  <small>${cloud?"I piani confermati saranno sincronizzati. PDF solo locali.":"Solo locale · i dati restano su questo dispositivo."}</small></section>`;
+  <small>${cloud ? "I piani confermati saranno sincronizzati. PDF solo locali." : "Solo locale · i dati restano su questo dispositivo."}</small></section>`;
 }
-function pdfChoice(){
-  const open=async type=>{
-    await readPDF(selectedPDF,type);
-    selectedPDF=null;
+function pdfChoice() {
+  const open = async (type) => {
+    await readPDF(selectedPDF, type);
+    selectedPDF = null;
   };
   return `<section><h2>Hai scelto un PDF</h2><p>${esc(selectedPDF.name)}</p>
     <p>Quale piano contiene?</p>
-    ${btn("Scheda di allenamento",()=>open(0),"primary")}
-    ${btn("Dieta",()=>open(1),"primary")}
+    ${btn("Scheda di allenamento", () => open(0), "primary")}
+    ${btn("Dieta", () => open(1), "primary")}
     <p>Se hai già il pacchetto .fitness, puoi caricare i due piani insieme senza riscrivere le righe.</p>
-    ${btn("Scegli un altro file",()=>{selectedPDF=null;go(0)})}</section>`;
+    ${btn("Scegli un altro file", () => {
+      selectedPDF = null;
+      go(0);
+    })}</section>`;
 }
-async function importFile(file,from){
-  const header=await file.slice(0,5).text();
-  if(header==="%PDF-"){
-    if(from==="file")return readPDF(file,kind);
-    selectedPDF=file;
+async function importFile(file, from) {
+  const header = await file.slice(0, 5).text();
+  if (header === "%PDF-") {
+    if (from === "file") return readPDF(file, kind);
+    selectedPDF = file;
     go(7);
     render();
     return;
   }
   let box;
-  try { box=JSON.parse(await file.text()) }
-  catch { throw Error("File non riconosciuto. Scegli un PDF o il pacchetto .fitness scaricato.") }
-  if(box?.version==="plans-1")return loadPlans(box);
-  if(box?.version===1)throw Error("Questo è un backup. Usa Altro → Ripristina copia personale.");
+  try {
+    box = JSON.parse(await file.text());
+  } catch {
+    throw Error(
+      "File non riconosciuto. Scegli un PDF o il pacchetto .fitness scaricato.",
+    );
+  }
+  if (box?.version === "plans-1") return loadPlans(box);
+  if (box?.version === 1)
+    throw Error("Questo è un backup. Usa Altro → Ripristina copia personale.");
   throw Error("Scegli un pacchetto .fitness valido oppure un PDF.");
 }
 async function loadPlans(box) {
