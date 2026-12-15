@@ -27,6 +27,20 @@ with sync_playwright() as pw:
  p.check('#ok')
  click('Conferma e attiva')
  assert p.is_visible('a[download]')
+ downloads=[]
+ p.on('download',lambda f:downloads.append(f))
+ click('Vedi PDF allenamento')
+ p.wait_for_selector('dialog canvas')
+ assert p.inner_text('#readerCount')=='1 / 1'
+ p.click('#zoomIn')
+ p.wait_for_selector('.readerSheet[aria-busy=false]')
+ assert p.evaluate('document.querySelector(".readerSheet").scrollWidth > document.querySelector(".readerSheet").clientWidth')
+ p.click('#closeReader')
+ p.wait_for_selector('dialog',state='detached')
+ assert not downloads
+ with p.expect_download() as original_file:
+  p.get_by_role('link',name='Scarica PDF allenamento').click()
+ assert original_file.value.path().read_bytes()==pdf
  nav(2)
  click('Inserisci dieta')
  click('Esempio fittizio')

@@ -902,3 +902,49 @@ main section h3 {
 .progression [aria-pressed=true] {border-color:#5ffaff;background:linear-gradient(#007eb2,#0043ae);box-shadow:inset 0 0 12px #00deff99;}
 .progression [aria-pressed=true] small {color:white;}
 .progression + small {margin:4px 0 12px;}
+
+.pdfTools, .readerBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pdfTools { margin: 10px 0; max-width: 100%; }
+.pdfTools button, .readerBar button, .pdfTools a, .readerBar a {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  min-width:44px;
+  margin:0;
+  padding:8px;
+  gap:7px;
+  font-size:14px;
+  border-radius:14px;
+}
+.pdfTools a,.readerBar a {
+  background:#063459;
+  border:1px solid #50dfff99;
+}
+.pdfTools svg,.readerBar svg {width:20px;height:20px;flex-shrink:0;}
+body:has(.pdfReader[open]) {overflow:hidden;}
+.pdfReader {
+  background:#03172f;
+  border:1px solid #50cfff;
+  border-radius:20px;
+  color:white;
+  padding:0;
+  width:min(940px,97vw);
+  height:94vh;
+  height:94dvh;
+  max-width:97vw;
+  max-height:96dvh;
+}
+.pdfReader[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);}
+.pdfReader::backdrop {background:#00091dcc;backdrop-filter:blur(5px);}
+.readerBar {padding:7px;justify-content:center; background:linear-gradient(125deg,#063c68,#04152e);}
+.readerBar b {margin-right:auto;}
+.readerBar button:disabled {opacity:.4;cursor:default;}
+.readerSheet {overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable; background:#0b223c;}
+.readerSheet canvas {display:block;max-width:none;height:auto;}
+.readerSheet span {display:block;padding:18px;}
+#readerCount {min-width:52px;text-align:center;font-variant-numeric:tabular-nums;}

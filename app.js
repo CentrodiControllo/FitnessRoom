@@ -1,3 +1,4 @@
+import { pdfTools } from "./pdf-reader.js";
 import { currentWeek, localDay } from "./weeks.js";
 import {
   menuFor,
@@ -181,7 +182,7 @@ function home() {
     `<button data-i="${actions.push(action) - 1}">${icon(a)}${label}</button>`;
   return `<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}${d.nickname ? ", " + esc(d.nickname) : ""} 👋</h1>Pronto per il tuo allenamento?</div>
  ${!active(0) && !active(1) ? planInput() : ""}<div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
- ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}</section>
+ ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}${pdfTools(active(0),0)}</section>
  <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1, 2, 3].map((i) => `<small>${i <= n ? "🟢" : "○"} Sessione ${i}</small>`).join("")}</div>${
    last && !d.session
      ? btn("Gestisci allenamenti", () => {
@@ -190,7 +191,7 @@ function home() {
        })
      : ""
  }</section>
- <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad, "Genera pasto", () => target("single"))}${tile(CalendarDays, "Genera giornata", () => target("day"))}${tile(CalendarRange, "Genera settimana", () => target("week"))}${tile(ChefHat, "Meal Prep", () => target("prep"))}</div></section>
+ <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad, "Genera pasto", () => target("single"))}${tile(CalendarDays, "Genera giornata", () => target("day"))}${tile(CalendarRange, "Genera settimana", () => target("week"))}${tile(ChefHat, "Meal Prep", () => target("prep"))}</div>${pdfTools(active(1),1)}</section>
  <section class="shopping"><h2>${icon(ShoppingCart)} Lista della spesa</h2>${shopping
    .slice(0, 3)
    .map((k) => `<small>${d.cart[k] ? "✓" : "○"} ${esc(k)}</small>`)
@@ -295,7 +296,7 @@ function trainingHistory() {
 function train() {
   const s = d.session;
   if (!s)
-    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${esc(active(0)?.info)}</p>${blockPicker()}${active(0) ? `<label class="trial"><input id="trial" type="checkbox"> Modalità prova · senza registrare i risultati</label>` : ""}<p>${days()}</p></section>${trainingHistory()}${archive(0)}`;
+    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${esc(active(0)?.info)}</p>${blockPicker()}${active(0) ? `<label class="trial"><input id="trial" type="checkbox"> Modalità prova · senza registrare i risultati</label>` : ""}<p>${days()}</p>${pdfTools(active(0),0)}</section>${trainingHistory()}${archive(0,false)}`;
   if (!s.items[focus]) focus = 0;
   const i = focus,
     x = s.items[i],
@@ -304,7 +305,7 @@ function train() {
   const kg = x.kg ?? previous(x.name)[0]?.sets.at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
   const total = s.items.reduce((a, b) => a + Number(b.count), 0);
-  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a>` : ""}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
+  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${pdfTools(active(0),0,x.page)}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
  <section><h2>${esc(x.name)}</h2>${progression(x)}${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${summary(x.name)}
  ${logs(s, i)
    .map(
@@ -424,13 +425,13 @@ document.oninput = (e) => {
     save();
   }
 };
-function archive(k) {
+function archive(k,showActive=true) {
   return d.plans[k]
     .slice()
     .reverse()
     .map(
       (p, i) =>
-        `<section>${i ? "Archivio" : "Attiva"} · ${date(p.id)} ${p.pdf ? `<a href="${esc(p.pdf)}" download="originale.pdf">PDF</a>` : ""}<details><summary>Dettagli</summary><pre>${esc(p.text)}</pre></details></section>`,
+        `<section>${i ? "Archivio" : "Attiva"} · ${date(p.id)} ${i||showActive?pdfTools(p,k):""}<details><summary>Dettagli</summary><pre>${esc(p.text)}</pre></details></section>`,
     )
     .join("");
 }
@@ -846,7 +847,7 @@ function nutrition() {
   const back = btn("‹ Alimentazione", () => openFood("home"), "back");
   const tile = (svg, title, sub, view) =>
     `<button class="foodTile" data-i="${actions.push(() => openFood(view)) - 1}">${icon(svg)}<span>${title}</span><small>${sub}</small></button>`;
-  const panel = `<section class="myPlans"><h2>I miei piani</h2>
+  const panel = `<section class="myPlans"><h2>I miei piani</h2>${pdfTools(plan,1)}
  ${
    d.menu.length
      ? `<small>${d.step != null ? "IN COMPILAZIONE" : "PIANO ATTIVO"} · Salvataggio automatico</small><h3>${esc(currentTitle())}</h3>
@@ -1628,7 +1629,7 @@ async function loadPlans(box) {
   render();
 }
 function reviewPlans() {
-  return `<h2>Verifica i due piani</h2><p>Apri gli originali e confronta le voci prima di attivarli. I piani precedenti resteranno in archivio. Il nuovo piano sostituirà il menu e la lista della spesa.</p>${incoming.map((p, i) => `<section><h2>${i ? "Alimentazione" : "Allenamento · " + p.rows.length + " esercizi"}</h2><a href="${p.pdf}" download="piano-${i + 1}.pdf">Scarica PDF originale</a><p>${esc(p.info)}</p><details><summary>Controlla dati estratti</summary><pre>${esc(p.text)}</pre></details><label><input id="confirm${i}" type=checkbox> Ho verificato questo piano</label></section>`).join("")}${btn(
+  return `<h2>Verifica i due piani</h2><p>Apri gli originali e confronta le voci prima di attivarli. I piani precedenti resteranno in archivio. Il nuovo piano sostituirà il menu e la lista della spesa.</p>${incoming.map((p, i) => `<section><h2>${i ? "Alimentazione" : "Allenamento · " + p.rows.length + " esercizi"}</h2>${pdfTools(p,i)}<p>${esc(p.info)}</p><details><summary>Controlla dati estratti</summary><pre>${esc(p.text)}</pre></details><label><input id="confirm${i}" type=checkbox> Ho verificato questo piano</label></section>`).join("")}${btn(
     "Attiva i due piani",
     () => {
       if (!$("#confirm0").checked || !$("#confirm1").checked)
@@ -1837,7 +1838,7 @@ async function expandOnce() {
 if (automaticScreen) {
   document.addEventListener("click", (event) => {
     if (!automaticScreen || !event.isTrusted || !event.detail) return;
-    if (event.target.closest("a, input, select, textarea, label, [contenteditable]")) return;
+    if (event.target.closest("dialog, [data-reader], a, input, select, textarea, label, [contenteditable]")) return;
     expandOnce();
   }, true);
 

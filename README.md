@@ -39,3 +39,7 @@ In **Valori da etichetta** usa la stessa unità e lo stesso stato dell’aliment
 ## Progressione della scheda
 
 In Home o Allenamento scegli Settimana corrente (1–9). In Data di inizio e avanzamento imposta il primo giorno per avanzare ogni sette giorni fino alla nona settimana. La scelta manuale sospende l’automatismo. Se la scheda aveva già un blocco, viene mostrata la prima settimana di quel blocco. Durante la sessione puoi toccare un blocco per cambiare solo l’obiettivo dell’esercizio corrente. Le serie svolte mantengono il proprio obiettivo.
+
+## Consultare i PDF
+
+Usa **Vedi PDF allenamento** o **Vedi PDF dieta** per consultare il documento nella finestra interna. Le frecce cambiano pagina, le lenti regolano lo zoom e la X riporta alla schermata precedente. Durante un allenamento il lettore apre la pagina dell’esercizio se disponibile. Per salvare il file originale usa la freccia di download. Questi comandi sono disponibili sul dispositivo che conserva il PDF.
