@@ -47,3 +47,7 @@ Usa **Vedi PDF allenamento** o **Vedi PDF dieta** per consultare il documento ne
 ## Confronto carichi
 
 Nella sessione, Prima mostra i kg dell’ultima seduta completata con lo stesso esercizio nello stesso giorno di scheda. Oggi evidenzia la serie in corso e Diff. kg indica la variazione rispetto alla stessa serie. I pesi proposti sono modificabili. Un trattino indica un dato assente. Apri Andamento per vedere il massimo delle ultime sei sedute. Al termine trovi il riepilogo nella Home e i confronti in Allenamento → Allenamenti completati → Vedi esercizi e carichi.
+
+## Avviso di recupero
+
+Durante la sessione seleziona Attiva avviso recupero e consenti le notifiche nel browser. La preferenza resta sul dispositivo. Tocca nuovamente la campanella per disattivarla. A fine recupero l’app in primo piano emette un suono e vibra quando possibile. La notifica richiede un browser compatibile e il permesso del sito. Su iPhone e iPad usa l’app installata sulla schermata Home (iOS/iPadOS 16.4 o successivo). Tieni Fitness Room aperta. Se il sistema sospende la pagina, l’avviso può tardare o mancare. Non è una sveglia di sistema.

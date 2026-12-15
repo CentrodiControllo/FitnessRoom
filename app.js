@@ -1,3 +1,4 @@
+import { alertControl, checkRest } from "./rest-alert.js";
 import { priorLoads, difference } from "./loads.js";
 import { pdfTools } from "./pdf-reader.js";
 import { currentWeek, localDay } from "./weeks.js";
@@ -104,6 +105,7 @@ document.onclick = async (e) => {
   busy = true;
   try {
     await actions[b.dataset.i](b);
+    checkRest(d.session);
     await save();
     render();
   } catch (error) {
@@ -396,7 +398,7 @@ function train() {
   const kg = x.kg ?? records[0]?.sets[n]?.kg ?? logs(s, i).at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
   const total = s.items.reduce((a, b) => a + Number(b.count), 0);
-  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${pdfTools(active(0), 0, x.page)}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
+  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${pdfTools(active(0), 0, x.page)}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}${alertControl()}</article>
  <section><h2>${esc(x.name)}</h2>${progression(x)}${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${loadTable(x, logs(s, i), records[0], kg)}
  <p>Serie completate ${n}/${esc(x.count)}</p><label for="kg">Carico in kg ${x.kg == null ? "(proposta)" : ""}</label>
  <div class="row">${btn("−", () => adjust(-step))}<input style="width:45%" id="kg" type=number min=0 step=any value="${esc(kg)}">${btn("+", () => adjust(step))}</div>
@@ -435,7 +437,7 @@ function train() {
            delete x.kg;
            x.rep = "";
            delete s.paused;
-           s.end = now() + x.rest * 1000;
+           s.end = x.rest > 0 ? now() + x.rest * 1000 : 0;
            const partner = i + x.pair;
            if (
              x.pair &&
@@ -483,15 +485,20 @@ function train() {
  })}`;
 }
 function tick() {
+  checkRest(d.session);
   if (!$("#timer") || !d.session) return;
-  $("#timer").textContent =
-    "Recupero · " +
-    Math.max(0, Math.ceil((d.session.paused ?? d.session.end - now()) / 1000)) +
-    " s";
+  const remaining = d.session.paused ?? d.session.end - now();
+  const finished =
+    d.session.end > 0 && d.session.paused == null && remaining <= 0;
+  $("#timer").classList.toggle("restDone", finished);
+  $("#timer").textContent = finished
+    ? "Recupero finito"
+    : "Recupero · " + Math.max(0, Math.ceil(remaining / 1000)) + " s";
   $("#duration").textContent =
     "Durata " + Math.floor((now() - d.session.start) / 60000) + " min";
 }
 setInterval(tick, 500);
+document.addEventListener("visibilitychange", tick);
 document.oninput = (e) => {
   if (e.target.id === "searchFood") {
     const term = e.target.value.toLowerCase().trim();
@@ -1940,7 +1947,7 @@ if (automaticScreen) {
       if (!automaticScreen || !event.isTrusted || !event.detail) return;
       if (
         event.target.closest(
-          "dialog, [data-reader], a, input, select, textarea, label, [contenteditable]",
+          "dialog, [data-reader], #restAlert, a, input, select, textarea, label, [contenteditable]",
         )
       )
         return;

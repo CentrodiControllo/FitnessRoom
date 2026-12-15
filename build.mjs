@@ -43,6 +43,16 @@ const assets = readdirSync("dist", { recursive: true, withFileTypes: true })
 writeFileSync(
   "dist/sw.js",
   `const key='fitness-${Date.now()}'
+self.onnotificationclick=e=>{
+  if(e.notification.tag!=="fitness-room-rest")return;
+  e.notification.close();
+  e.waitUntil((async()=>{
+    const tabs=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    const app=tabs.find(tab=>tab.url.startsWith(self.registration.scope));
+    if(app)return app.focus();
+    return self.clients.openWindow(self.registration.scope);
+  })());
+}
 self.onmessage=e=>{if(e.data==="activate-fitness")e.waitUntil(self.skipWaiting())}
 self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(['./',...${JSON.stringify(assets)}].map(path=>new Request(new URL(path,self.registration.scope),{cache:"reload"})))))
 self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('fitness-')&&k!==key).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))

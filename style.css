@@ -967,3 +967,8 @@ body:has(.pdfReader[open]) {overflow:hidden;}
 .loadChart div {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;}
 .loadChart progress {margin:8px 0;height:10px;}
 #kg {font-size:22px;text-align:center;font-weight:700;}
+.restAlert { margin-top: 6px; }
+#restAlert { display:flex; align-items:center; gap:8px; min-height:44px; padding:6px 12px; font-size:14px; }
+#restAlert[aria-pressed=true] {border-color:#00d8ff;color:#affaff;}
+.restAlert small {font-size:12px;}
+#timer.restDone { color:#62ffb0; font-size:16px; }
