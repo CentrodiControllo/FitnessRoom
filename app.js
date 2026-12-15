@@ -135,6 +135,7 @@ function days() {
           }
         d.session = {
           day,
+          trial: !!$("#trial")?.checked,
           items,
           start: now(),
           version: active(0).id,
@@ -185,7 +186,14 @@ function home() {
   return `<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}${d.nickname ? ", " + esc(d.nickname) : ""} 👋</h1>Pronto per il tuo allenamento?</div>
  ${!active(0) && !active(1) ? planInput() : ""}<div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
  ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}</section>
- <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1, 2, 3].map((i) => `<small>${i <= n ? "🟢" : "○"} Sessione ${i}</small>`).join("")}</div></section>
+ <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1, 2, 3].map((i) => `<small>${i <= n ? "🟢" : "○"} Sessione ${i}</small>`).join("")}</div>${
+   last && !d.session
+     ? btn("Gestisci allenamenti", () => {
+         go(1);
+         jump = "trainingHistory";
+       })
+     : ""
+ }</section>
  <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad, "Genera pasto", () => target("single"))}${tile(CalendarDays, "Genera giornata", () => target("day"))}${tile(CalendarRange, "Genera settimana", () => target("week"))}${tile(ChefHat, "Meal Prep", () => target("prep"))}</div></section>
  <section class="shopping"><h2>${icon(ShoppingCart)} Lista della spesa</h2>${shopping
    .slice(0, 3)
@@ -229,10 +237,68 @@ function summary(name) {
     )
     .join("");
 }
+function trainingHistory() {
+  if (!d.history.length) return "";
+  const entries = d.history
+    .slice()
+    .reverse()
+    .map((h) => {
+      const stamp =
+        date(h.finish) + " · " + new Date(h.finish).toLocaleTimeString("it-IT");
+      const repeat = () => {
+        if (d.session) throw Error("Hai già una sessione in corso.");
+        const items = structuredClone(h.items);
+        for (const x of items) {
+          delete x.kg;
+          delete x.rep;
+        }
+        d.session = {
+          day: h.day,
+          items,
+          start: now(),
+          version: h.version,
+          log: [],
+          end: 0,
+          trial: !!$("#trial")?.checked,
+        };
+        focus = 0;
+        go(1);
+      };
+      return `<div class="historyEntry"><h3>Giorno ${esc(h.day)} · ${stamp}</h3>
+      <small>${h.log.length} serie · ${Math.floor((h.finish - h.start) / 60000)} min</small>
+      <details><summary>Vedi esercizi e carichi</summary>${h.items
+        .map(
+          (x, i) =>
+            `<p>${esc(x.name)} · ${logs(h, i)
+              .map((l) => esc(l.kg) + " kg")
+              .join(", ")}</p>`,
+        )
+        .join("")}</details>
+      ${h.version === active(0)?.id ? btn("Ripeti allenamento", repeat, "on") : ""}
+      ${btn(
+        "Elimina sessione",
+        () => {
+          if (
+            confirm(
+              "Eliminare il Giorno " +
+                h.day +
+                " del " +
+                stamp +
+                "? Verranno rimossi i carichi di questa sessione e aggiornati i progressi. La scheda resterà disponibile.",
+            )
+          ) {
+            d.history.splice(d.history.indexOf(h), 1);
+          }
+        },
+        "removeSession",
+      )}</div>`;
+    });
+  return `<section id="trainingHistory"><h2>Allenamenti completati</h2><small>Ripeti avvia una nuova sessione e conserva la precedente. Per togliere una prova dal conteggio, eliminala.</small>${entries[0]}${entries.length > 1 ? `<details><summary>Altre sessioni (${entries.length - 1})</summary>${entries.slice(1).join("")}</details>` : ""}</section>`;
+}
 function train() {
   const s = d.session;
   if (!s)
-    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${esc(active(0)?.info)}</p>${blockPicker()}<p>${days()}</p></section>${archive(0)}`;
+    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${esc(active(0)?.info)}</p>${blockPicker()}${active(0) ? `<label class="trial"><input id="trial" type="checkbox"> Modalità prova · senza registrare i risultati</label>` : ""}<p>${days()}</p></section>${trainingHistory()}${archive(0)}`;
   if (!s.items[focus]) focus = 0;
   const i = focus,
     x = s.items[i],
@@ -241,7 +307,7 @@ function train() {
   const kg = x.kg ?? previous(x.name)[0]?.sets.at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
   const total = s.items.reduce((a, b) => a + Number(b.count), 0);
-  return `<article class="sessionHead"><div class="row"><strong>Giorno ${esc(s.day)}</strong><small id="duration"></small>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a>` : ""}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
+  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}</strong><small id="duration"></small>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a>` : ""}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
  <section><h2>${esc(x.name)}</h2>${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${summary(x.name)}
  ${logs(s, i)
    .map(
@@ -293,7 +359,11 @@ function train() {
              focus = s.items.findIndex((a, j) => logs(s, j).length < a.count);
              if (focus < 0) {
                s.finish = now();
-               d.history.push(s);
+               if (!s.trial) d.history.push(s);
+               else
+                 alert(
+                   "Prova terminata. Conteggio e progressi sono invariati.",
+                 );
                delete d.session;
                focus = 0;
                go(0);
@@ -313,7 +383,7 @@ function train() {
      : ""
  } ${btn("Interrompi", () => {
    if (confirm("Terminare senza contare la sessione?")) {
-     (d.interrupted ??= []).push(s);
+     if (!s.trial) (d.interrupted ??= []).push(s);
      delete d.session;
    }
  })}`;

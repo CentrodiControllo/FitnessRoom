@@ -828,3 +828,26 @@ main section h3 {
   line-height: 1.4;
   padding: 12px;
 }
+.historyEntry {
+  margin-top: 16px;
+  border-top: 1px solid #39678d;
+  padding-top: 6px;
+}
+.historyEntry button,
+#trainingHistory summary,
+.trial {
+  margin: 10px 0;
+}
+.historyEntry .removeSession {
+  color: #ffb4b4;
+}
+.trial {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.trial input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
