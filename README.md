@@ -27,3 +27,11 @@ I pacchetti compatibili possono contenere schemi a blocchi, superserie, ingredie
 Per i PDF nativi con struttura compatibile, la verifica ricostruisce le colonne degli esercizi oppure i gruppi di alternative della dieta con giornata ordinaria e pasto libero. Controllare le voci escluse, gli esempi e le note del PDF prima di confermare. Per altri modelli è disponibile la compilazione manuale. Durante la sessione selezionare il pulsante centrale con il numero dell’esercizio per aprire la griglia. Le frecce cambiano esercizio senza registrare serie.
 
 Test dei parser con `node --test tests/*.test.js`.
+
+## Alimentazione
+
+Con una dieta attiva scegli **Giornata → Genera giornata**. Apri **Come si prepara** sotto un piatto per leggere i passaggi suggeriti. I tempi sono indicativi. **Cambia piatto** alterna le varianti disponibili per quel pasto. **Sostituisci ingredienti** mantiene insieme le combinazioni previste dal piano.
+
+**Settimana** genera sette giorni. **Frigorifero** cerca un pasto completo tra gli alimenti selezionati. Generare un nuovo menu sostituisce quello precedente dopo conferma. **Meal Prep** raggruppa le preparazioni e **Spesa** somma le quantità per alimento, unità e stato.
+
+In **Valori da etichetta** usa la stessa unità e lo stesso stato dell’alimento nel piano. Il totale richiede dati completi per tutte le voci. Verifica le preparazioni con il piano originale, soprattutto per allergeni e alimenti con indicazioni speciali.

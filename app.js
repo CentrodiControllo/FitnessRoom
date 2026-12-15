@@ -1,3 +1,10 @@
+import {
+  menuFor,
+  generateMenu,
+  shopping,
+  mealValues,
+  preparation,
+} from "./kitchen.js";
 import { dietText, parseDiet } from "./diet.js";
 import { workoutTable, exerciseFields } from "./workout-table.js";
 import { get, set } from "idb-keyval";
@@ -71,6 +78,7 @@ const active = (k) => d.plans[k].at(-1),
   btn = (label, fn, c = "") =>
     `<button class="${c}" data-i="${actions.push(fn) - 1}">${esc(label)}</button>`;
 const go = (n) => {
+  if (n === 2) openFood("home");
   page = n;
   scrollTo(0, 0);
 };
@@ -157,6 +165,7 @@ import {
   TrendingUp,
   Scale,
   Salad,
+  Refrigerator,
   CalendarRange,
 } from "lucide";
 const icon = (a) => createElement(a).outerHTML;
@@ -169,7 +178,7 @@ function home() {
   const last = d.history.at(-1);
   const target = (action) => {
     go(2);
-    jump = action;
+    openFood(action);
   };
   const tile = (a, label, action) =>
     `<button data-i="${actions.push(action) - 1}">${icon(a)}${label}</button>`;
@@ -320,6 +329,13 @@ function tick() {
 }
 setInterval(tick, 500);
 document.oninput = (e) => {
+  if (e.target.id === "searchFood") {
+    const term = e.target.value.toLowerCase().trim();
+    for (const label of document.querySelectorAll(".stock label"))
+      label.hidden = !label.textContent.toLowerCase().includes(term);
+    return;
+  }
+
   const x = d.session?.items[focus],
     id = e.target.id;
   if (id === "draft") {
@@ -513,19 +529,78 @@ async function readPDF(file, type) {
 }
 const unique = (a) => [...new Set(a)];
 const foodKey = (x) => [x.name, x.unit, x.state].join(" · ");
-const totals = (rows) =>
-  rows.some((x) => !x.macros)
-    ? "Kcal e macro non calcolati · dati per porzione assenti"
-    : ["kcal", "g proteine", "g carboidrati", "g grassi"]
-        .map(
-          (u, i) =>
-            +rows.reduce((n, x) => n + x.macros[i], 0).toFixed(2) + " " + u,
-        )
-        .join(" · ");
+let foodView = "home",
+  foodDay = 1,
+  foodMessage = "";
+function openFood(view) {
+  foodView = view;
+  foodMessage = "";
+  scrollTo(0, 0);
+}
+const quantity = (x) => esc(x.qty) + " " + esc(x.unit);
+const foodState = (x) =>
+  ["NA", "come da piano", ""].includes(x.state) ? "" : " · " + esc(x.state);
+function foodTotal(rows) {
+  const result = mealValues(rows, d.labels);
+  if (!result.values)
+    return (
+      "Etichette da aggiungere · " +
+      unique(result.missing).length +
+      " voci senza dati"
+    );
+  return [" kcal", " g proteine", " g carboidrati", " g grassi"]
+    .map((unit, i) => result.values[i].toLocaleString("it-IT") + unit)
+    .join(" · ");
+}
+function mealLabel(x) {
+  return JSON.stringify([x.name, x.unit, x.state]);
+}
+function labelsForm(rows) {
+  const items = rows.filter((x) => !x.macros);
+  if (!items.length) return "";
+  return `<details class="labels"><summary>Valori da etichetta</summary><small>Usa solo dati dello stesso alimento, unità e stato di cottura. Inserisci i valori riferiti alla quantità di base. Il calcolo è una stima.</small>
+ ${items
+   .map((x) => {
+     const key = mealLabel(x),
+       saved = d.labels?.[key];
+     return `<fieldset><legend>${esc(x.name)}${foodState(x)}</legend><div class="fieldgrid">${["Base in " + x.unit, "kcal", "Proteine (g)", "Carboidrati (g)", "Grassi (g)"].map((label, i) => `<label>${esc(label)}<input type="number" step="any" min="0" value="${esc(i ? saved?.values[i - 1] : (saved?.base ?? (x.unit === "g" ? 100 : 1)))}"></label>`).join("")}</div>${btn(
+       "Salva valori",
+       (b) => {
+         const fields = [...b.closest("fieldset").querySelectorAll("input")];
+         const [base, ...values] = fields.map((f) => +f.value);
+         if (
+           !base ||
+           fields.some(
+             (f) =>
+               !f.value || !f.checkValidity() || !Number.isFinite(+f.value),
+           )
+         )
+           throw Error(
+             "Inserisci la quantità di base e tutti i valori. Usa zero solo se indicato.",
+           );
+         (d.labels ??= {})[key] = {
+           base,
+           values,
+           source: "Etichetta personale",
+           updated: now(),
+         };
+         foodMessage = "Valori salvati per " + x.name;
+       },
+     )}${
+       saved
+         ? btn("Rimuovi valori", () => {
+             delete d.labels[key];
+             foodMessage = "Valori rimossi";
+           })
+         : ""
+     }</fieldset>`;
+   })
+   .join("")}</details>`;
+}
 function nutrition() {
   const plan = active(1);
   if (!plan)
-    return btn(
+    return `<section class="food menuHero"><h2>Inizia dalla tua dieta</h2><p>Importa il piano del preparatore per generare pasti e spesa.</p>${btn(
       "Inserisci dieta",
       () => {
         kind = 1;
@@ -534,116 +609,235 @@ function nutrition() {
         go(5);
       },
       "primary",
+    )}</section>${planInput()}`;
+  const days = unique(d.menu.map((x) => x.day));
+  const activeDay = days.includes(foodDay) ? foodDay : 1;
+  const list = shopping(d.menu);
+  const meals = Object.keys(menuFor(plan, 1, 0, false));
+  const footer = `<details class="planInfo"><summary>Dieta attiva e archivio</summary><p>${esc(plan.info)}</p>${archive(1)}</details>`;
+  const back = btn("‹ Alimentazione", () => openFood("home"), "back");
+  const tile = (svg, title, sub, view) =>
+    `<button class="foodTile" data-i="${actions.push(() => openFood(view)) - 1}">${icon(svg)}<span>${title}</span><small>${sub}</small></button>`;
+  const home = `<section class="food menuHero"><small>DIETA ATTIVA · ${date(plan.id)}</small><h2>Cosa mangiamo oggi?</h2><div class="menuButtons">${btn("Singolo pasto", () => openFood("single"))}${btn("Giornata", () => openFood("day"), "on")}</div></section>
+ <div class="foodTiles">${tile(CalendarRange, "Settimana", "Pianifica 7 giorni", "week")}${tile(Refrigerator, "Frigorifero", "Usa quello che hai", "fridge")}${tile(ChefHat, "Meal Prep", "Organizza la cucina", "prep")}${tile(ShoppingCart, "Spesa", list.size ? list.size + " voci da controllare" : "Lista dal menu", "shopping")}</div>`;
+  const intro = foodView === "home" ? home : back;
+  const plans = () =>
+    `<p>Prima genera un pasto o un menu. Qui troverai le quantità calcolate dal piano.</p>${btn("Pianifica oggi", () => openFood("day"), "primary")}`;
+  if (foodView === "shopping") {
+    const sorted = [...list].sort((a, b) =>
+      a[1].name.localeCompare(b[1].name, "it"),
     );
-  const meals = plan.normal
-    ? Object.keys(plan.normal)
-    : unique(plan.rows.map((x) => x.meal));
-  function generate(days, only) {
-    const excluded = $("#excluded")
-      .value.toLowerCase()
-      .split(",")
-      .map((a) => a.trim())
-      .filter(Boolean);
-    const pantry = $("#pantry")
-      .value.toLowerCase()
-      .split(",")
-      .map((a) => a.trim())
-      .filter(Boolean);
-    const menu = plan.normal
-      ? buildMeals(plan, days, only, excluded, pantry)
-      : [];
-    if (!plan.normal)
-      for (let day = 1; day <= days; day++)
-        for (const meal of only ? [only] : meals) {
-          const rows = plan.rows.filter((x) => x.meal === meal);
-          for (const group of unique(rows.map((x) => x.group))) {
-            const choices = rows.filter(
-              (x) =>
-                x.group === group &&
-                (!pantry.length || pantry.includes(x.name.toLowerCase())) &&
-                !excluded.some((v) => x.name.toLowerCase().includes(v)),
-            );
-            if (!choices.length)
-              throw Error("Nessuna alternativa per " + group);
-            menu.push({
-              ...choices[(day - 1 + (d.offset || 0)) % choices.length],
-              day,
-              choices,
-            });
-          }
-        }
-    d.offset = (d.offset || 0) + 1;
-    d.menu = menu;
-    d.cart = {};
-    d.pantry = $("#pantry").value;
-    d.excluded = $("#excluded").value;
+    return (
+      intro +
+      `<section class="shoppingList"><h2>Lista della spesa</h2>${
+        list.size
+          ? `<small id="cartCount">${sorted.filter(([k]) => d.cart[k]).length} di ${list.size} acquistati · ${days.length} giorni</small>
+   ${sorted.map(([key, x]) => `<label><input type="checkbox" data-key="${esc(key)}" ${d.cart[key] ? "checked" : ""}><span>${esc(x.name)}${foodState(x)}</span><strong>${quantity(x)}</strong></label>`).join("")}
+   <small>Le quantità si aggiornano quando cambi gli ingredienti. I pasti liberi sono esclusi.</small>`
+          : plans()
+      }</section>`
+    );
   }
-  const list = new Map();
-  for (const x of d.menu.filter((x) => !x.free))
-    list.set(foodKey(x), (list.get(foodKey(x)) || 0) + x.qty);
-  return `${plan.normal ? specialPicker(plan) : ""}<section><label>Cosa ho in casa · nomi esatti separati da virgola<input id="pantry" value="${esc(d.pantry)}" placeholder="Lascia vuoto per usare tutta la dieta"></label><label>Escludi nomi separati da virgola<input id="excluded" value="${esc(d.excluded)}"></label><small>Filtro testuale. Non verifica allergeni o ingredienti nascosti. Rigenera dopo ogni modifica.</small>
- ${btn("Giornata", () => generate(1))}${btn("Settimana", () => generate(7))}<p id="single">Singolo pasto</p>${meals.map((m) => btn(m, () => generate(1, m))).join("")}</section>
- ${unique(d.menu.map((x) => x.day))
-   .map((day) => {
-     const rows = d.menu.filter((x) => x.day === day);
-     return `<section><h2>Giorno ${esc(day)}</h2>${unique(
-       rows.map((x) => x.meal),
-     )
-       .map((m) => {
-         const meal = rows.filter((x) => x.meal === m);
-         if (meal[0].free) return `<h3>${esc(m)} · Pasto libero</h3>`;
-         return `<h3>${esc(m)}</h3>${meal
-           .map(
-             (x) =>
-               `<p>${esc(x.name)} · ${esc(x.qty)} ${esc(x.unit)} (${esc(x.state)}) ${
-                 x.linked
-                   ? choicePicker(x)
-                   : x.choices.length > 1
-                     ? btn("Sostituisci", () => {
-                         Object.assign(
-                           x,
-                           x.choices[
-                             (x.choices.findIndex((a) => a.name === x.name) +
-                               1) %
-                               x.choices.length
-                           ],
-                         );
-                         d.cart = {};
-                       })
-                     : ""
-               }</p>`,
-           )
-           .join("")}<small>${totals(meal)}</small>${recipe(meal)}`;
-       })
-       .join("")}<p>Totale pianificato · ${totals(rows)}</p></section>`;
-   })
-   .join("")}
+  if (foodView === "prep") {
+    const count = Math.min(days.length, d.prep || 2);
+    return (
+      intro +
+      `<section><h2>Meal Prep</h2>${
+        list.size
+          ? `<p>Quante volte vuoi cucinare?</p>${[1, 2, 3]
+              .filter((n) => n <= days.length)
+              .map((n) =>
+                btn(
+                  n + " " + (n === 1 ? "volta" : "volte"),
+                  () => (d.prep = n),
+                  count === n ? "on" : "",
+                ),
+              )
+              .join("")}
+   <small>Le quantità sono raggruppate per sessione. Verifica quali cibi preparare al momento e quali congelare.</small>
+   ${Array.from({ length: count }, (_, i) => {
+     const portion = d.menu.filter(
+       (x) => !x.free && Math.floor(((x.day - 1) * count) / days.length) === i,
+     );
+     if (!portion.length) return "";
+     return `<h3>Sessione ${i + 1} · Giorni ${unique(portion.map((x) => Number(x.day))).join(", ")}</h3>${[...shopping(portion).values()].map((x) => `<div class="ingredient"><span>${esc(x.name)}${foodState(x)}<small>${x.count} ${x.count === 1 ? "porzione" : "porzioni"}</small></span><strong>${quantity(x)}</strong></div>`).join("")}`;
+   }).join("")}${btn("Apri la spesa", () => openFood("shopping"), "primary")}`
+          : plans()
+      }</section>`
+    );
+  }
+  if (["single", "day", "week", "fridge"].includes(foodView)) {
+    const fridge = foodView === "fridge",
+      single = foodView === "single" || fridge,
+      week = foodView === "week";
+    const options = menuFor(plan, 1, 0, false);
+    const names = unique(
+      Object.values(options)
+        .flat(Infinity)
+        .map((x) => x.name),
+    ).sort((a, b) => a.localeCompare(b, "it"));
+    function generate() {
+      const pantry = fridge
+        ? [...document.querySelectorAll(".stock input:checked")].map(
+            (el) => el.value,
+          )
+        : [];
+      const excluded = $("#excluded")
+        .value.toLowerCase()
+        .split(",")
+        .map((a) => a.trim())
+        .filter(Boolean);
+      const free = Number($("#free")?.value || 0),
+        swap = !!$("#swap")?.checked;
+      const only = single ? $("#meal").value : undefined;
+      if (fridge && !pantry.length)
+        throw Error("Seleziona gli alimenti che hai in casa.");
+      const next = generateMenu(plan, {
+        days: week ? 7 : 1,
+        only,
+        free,
+        swap,
+        pantry,
+        excluded,
+        cycle: d.offset || 0,
+      });
+      if (
+        d.menu.length &&
+        !confirm(
+          "Sostituire il menu attuale e ricalcolare la spesa? Le ricette salvate resteranno disponibili.",
+        )
+      )
+        return;
+      d.excluded = $("#excluded").value;
+      if (fridge) d.stock = pantry;
+      d.menuStock = pantry;
+      d.free = free;
+      d.swap = swap;
+      d.offset = (d.offset || 0) + 1;
+      d.menu = next;
+      d.cart = {};
+      foodDay = 1;
+      openFood("menu");
+    }
+    return (
+      intro +
+      `<section class="planner"><h2>${fridge ? "Cosa hai in frigorifero?" : week ? "Organizza la settimana" : single ? "Quale pasto vuoi preparare?" : "Il menu di oggi"}</h2>
+   ${single ? `<label>Pasto<select id="meal">${meals.map((m) => `<option>${esc(m)}</option>`).join("")}</select></label>` : `<p>${week ? "Sette giorni" : "Una giornata"} con i pasti previsti dalla dieta.</p>`}
+   ${fridge ? `<p>Seleziona tutto quello che puoi usare, inclusi i condimenti. Il piatto deve avere tutti gli ingredienti previsti.</p><input id="searchFood" type="search" placeholder="Cerca tra gli alimenti della dieta"><div class="stock">${names.map((n) => `<label><input type="checkbox" value="${esc(n)}" ${d.stock?.includes(n) ? "checked" : ""}> ${esc(n)}</label>`).join("")}</div>` : ""}
+   ${plan.special && !fridge ? `<label>Pasto libero<select id="free"><option value="0">Nessuno</option>${Array.from({ length: week ? 7 : 1 }, (_, i) => `<option value="${i + 1}">${week ? "Giorno " + (i + 1) : "Oggi"}</option>`).join("")}</select></label><label><input id="swap" type=checkbox> Se previsto, sposta il pasto libero a pranzo</label>` : ""}
+   <label>Alimenti da escludere<input id="excluded" value="${esc(d.excluded)}" placeholder="Separa i nomi con una virgola"></label><small>Il filtro cerca il nome degli alimenti. Non identifica gli allergeni nascosti.</small>
+   ${btn(fridge ? "Trova un piatto" : week ? "Genera settimana" : single ? "Genera pasto" : "Genera giornata", generate, "primary")}
+   </section>${footer}`
+    );
+  }
+  const rows = d.menu.filter((x) => x.day === activeDay);
+  return (
+    intro +
+    `<div class="mealPlan">${
+      rows.length
+        ? `<h2>${days.length > 1 ? "Il tuo menu · Giorno " + activeDay : "Il tuo menu"}</h2>
  ${
-   list.size
-     ? `<section><h2 id="shopping">Lista spesa</h2>${[...list].map(([key, q]) => `<label><input type=checkbox data-key="${esc(key)}" ${d.cart[key] ? "checked" : ""}> ${esc(key)} × ${+q.toFixed(3)}</label>`).join("")}</section><section><h2 id="prep">Meal Prep</h2>Sessioni ${[1, 2, 3].map((n) => btn(n, () => (d.prep = n), (d.prep || 2) === n ? "on" : "")).join("")}${Array.from(
-         { length: d.prep || 2 },
-         (_, i) => {
-           const group = d.menu.filter(
-             (x) =>
-               !x.free &&
-               Math.floor(((x.day - 1) * (d.prep || 2)) / d.menu.at(-1).day) ===
-                 i,
-           );
-           return group.length
-             ? `<p>Giorni ${unique(group.map((x) => Number(x.day))).join(", ")}</p>${unique(
-                 group.map(foodKey),
-               )
-                 .map((key) => {
-                   const parts = group.filter((x) => foodKey(x) === key);
-                   return `<small>${esc(key)} · ${parts.length} porzioni · totale ${+parts.reduce((n, x) => n + x.qty, 0).toFixed(3)}</small>`;
-                 })
-                 .join("")}`
-             : "";
-         },
-       ).join("")}</section>`
+   days.length > 1
+     ? `<div class="dayTabs">${days
+         .map((day) =>
+           btn(
+             day,
+             () => {
+               foodDay = day;
+               foodMessage = "";
+             },
+             activeDay === day ? "on" : "",
+           ),
+         )
+         .join("")}</div>`
      : ""
- }${cookbook()}${archive(1)}`;
+ }
+ ${foodMessage ? `<small role="status">${esc(foodMessage)}</small>` : ""}
+ ${unique(rows.map((x) => x.meal))
+   .map((m) => mealCard(rows.filter((x) => x.meal === m)))
+   .join("")}
+ <section><h3>Totale pianificato</h3>${foodTotal(rows)}<p>${btn("Lista della spesa", () => openFood("shopping"))} ${btn("Meal Prep", () => openFood("prep"))}</p></section>`
+        : `<section><h3>Il tuo primo menu</h3>Scegli Giornata per vedere i pasti di oggi, oppure Singolo pasto per iniziare da una ricetta.</section>`
+    }
+ ${cookbook()}${footer}</div>`
+  );
 }
+function mealCard(meal) {
+  const first = meal[0];
+  if (first.free)
+    return `<section><small>${esc(first.meal)}</small><h2>Pasto libero</h2></section>`;
+  const key = JSON.stringify([
+    active(1).id,
+    meal.map((x) => [x.name, x.qty, x.unit, x.state]),
+  ]);
+  const saved = d.recipes?.find((r) => r.key === key);
+  const dish = saved || preparation(meal);
+  const id = "meal-" + d.menu.indexOf(first);
+  return `<section class="dish" id="${id}"><div class="row"><small>${icon(Utensils)} ${esc(first.meal)}</small><small>${dish.minutes ? "≈ " + esc(dish.minutes) + " min" : "Tempo secondo confezione"}</small></div>
+ <h2>${saved?.star ? "★ " : ""}${esc(dish.title)}</h2>
+ ${meal.map((x) => `<div class="ingredient"><span>${esc(x.name)}${foodState(x)}</span><strong>${quantity(x)}</strong></div>`).join("")}
+ <small class="nutrients">${foodTotal(meal)}</small>
+ <details class="method"><summary>${icon(ChefHat)} Come si prepara</summary><ol>${dish.steps
+   .split("\n")
+   .filter(Boolean)
+   .map((step) => `<li>${esc(step)}</li>`)
+   .join(
+     "",
+   )}</ol><small>${saved ? "Ricetta personale" : "Proposta di preparazione · segui le indicazioni del piano."}</small></details>
+ ${
+   meal.some((x) => x.choices?.length > 1)
+     ? `<details><summary>Sostituisci ingredienti</summary>${meal
+         .map((x) =>
+           x.linked
+             ? choicePicker(x)
+             : x.choices.length > 1
+               ? btn("Sostituisci", () => {
+                   const before = shopping(d.menu);
+                   Object.assign(
+                     x,
+                     x.choices[
+                       (x.choices.findIndex((a) => a.name === x.name) + 1) %
+                         x.choices.length
+                     ],
+                   );
+                   updateCart(before);
+                 })
+               : "",
+         )
+         .join("")}</details>`
+     : ""
+ }
+ ${
+   first.variantCount > 1
+     ? btn("Cambia piatto", () => {
+         const next = generateMenu(active(1), {
+           only: first.meal,
+           free: first.day === d.free ? 1 : 0,
+           swap: d.swap,
+           pantry: d.menuStock || [],
+           excluded: (d.excluded || "")
+             .toLowerCase()
+             .split(",")
+             .map((a) => a.trim())
+             .filter(Boolean),
+           cycle: first.variant + 1,
+         }).map((x) => ({ ...x, day: first.day }));
+         const before = shopping(d.menu);
+         d.menu.splice(d.menu.indexOf(first), meal.length, ...next);
+         jump = id;
+         updateCart(before);
+       })
+     : ""
+ }
+ ${recipe(meal, dish, key, saved)}
+ ${labelsForm(meal)}</section>`;
+}
+function updateCart(before) {
+  for (const [key, item] of shopping(d.menu))
+    if (before.get(key)?.qty !== item.qty) delete d.cart[key];
+  foodMessage = "Piatto e lista della spesa aggiornati.";
+}
+
 const measures = [
   "Peso (kg)",
   "Torace",
@@ -793,18 +987,7 @@ function render() {
   if (jump) {
     const dest = jump;
     jump = null;
-    if (page === 2 && active(1) && ["week", "day"].includes(dest))
-      setTimeout(
-        () =>
-          [...document.querySelectorAll("main button")]
-            .find(
-              (b) =>
-                b.textContent === (dest === "week" ? "Settimana" : "Giornata"),
-            )
-            ?.click(),
-        0,
-      );
-    else document.getElementById(dest)?.scrollIntoView();
+    document.getElementById(dest)?.scrollIntoView();
   }
   if ($("#exerciseList"))
     $("#exerciseList").onclick = () => {
@@ -841,6 +1024,7 @@ document.onchange = async (e) => {
       return;
     }
     if (t.dataset.choice != null) {
+      jump = t.closest(".dish").id;
       changeGroup(d.menu[Number(t.dataset.choice)], Number(t.value));
       await save();
       render();
@@ -849,6 +1033,13 @@ document.onchange = async (e) => {
 
     if (t.dataset.key) {
       d.cart[t.dataset.key] = t.checked;
+      const checks = [...document.querySelectorAll("input[data-key]")];
+      $("#cartCount").textContent =
+        checks.filter((i) => i.checked).length +
+        " di " +
+        checks.length +
+        " acquistati";
+
       await save();
     }
     if (t.id === "restore" && t.files.length) {
@@ -944,16 +1135,11 @@ function manual() {
     );
   })}`;
 }
-function recipe(meal) {
-  const key = JSON.stringify([
-    active(1).id,
-    meal.map((x) => [x.name, x.qty, x.unit, x.state]),
-  ]);
-  const old = d.recipes?.find((r) => r.key === key);
-  const title = old?.title || meal.map((x) => x.name).join(" e ");
-  return `<details><summary>${old?.star ? "★ " : ""}Ricetta · ${esc(title)}</summary>
- <label>Nome<input value="${esc(title)}"></label><label>Minuti<input type=number min=1 value="${esc(old?.minutes)}"></label>
- <label>Procedimento con i soli ingredienti previsti<textarea>${esc(old?.steps)}</textarea></label>
+function recipe(meal, dish, key, old) {
+  const title = dish.title;
+  return `<details class="saveRecipe"><summary>${old ? "Modifica ricetta" : "Salva nel ricettario"}</summary>
+ <label>Nome<input value="${esc(title)}"></label><label>Minuti<input type=number min=1 value="${esc(dish.minutes)}"></label>
+ <label>Procedimento con i soli ingredienti previsti<textarea>${esc(dish.steps)}</textarea></label>
  <label><input type=checkbox ${old?.star ? "checked" : ""}> Preferita</label>
  ${btn("Salva ricetta", (b) => {
    const [name, time, text, star] = b
@@ -961,6 +1147,7 @@ function recipe(meal) {
      .querySelectorAll("input,textarea");
    if (!name.value.trim() || !(+time.value > 0) || !text.value.trim())
      throw Error("Completa nome, tempo e procedimento");
+   foodMessage = "Ricetta salvata";
    d.recipes = [
      ...(d.recipes || []).filter((r) => r.key !== key),
      {
@@ -973,7 +1160,7 @@ function recipe(meal) {
        ingredients: meal.map(
          (x) => x.name + " " + x.qty + " " + x.unit + " " + x.state,
        ),
-       total: totals(meal),
+       total: foodTotal(meal),
      },
    ];
  })}</details>`;
@@ -982,7 +1169,7 @@ function cookbook() {
   const list = (d.recipes || [])
     .filter((r) => r.plan === active(1).id)
     .sort((a, b) => Number(b.star) - Number(a.star));
-  return `<section><h2>Ricettario personale</h2>${list.length ? list.map((r) => `<details><summary>${r.star ? "★ " : ""}${esc(r.title)} · ${esc(r.minutes)} min</summary>${esc(r.ingredients.join(", "))}<p>${esc(r.steps)}</p><small>${esc(r.total)}</small></details>`).join("") : "Apri Ricetta sotto un pasto pianificato per aggiungere una preparazione."}</section>`;
+  return `<section><h2>Ricettario personale</h2>${list.length ? list.map((r) => `<details><summary>${r.star ? "★ " : ""}${esc(r.title)} · ${esc(r.minutes)} min</summary>${esc(r.ingredients.join(", "))}<p>${esc(r.steps)}</p><small>${esc(r.total)}</small></details>`).join("") : "Scegli Salva nel ricettario sotto un piatto per ritrovarlo qui."}</section>`;
 }
 function frequency() {
   const counts = new Map();
@@ -1178,72 +1365,8 @@ function blockPicker() {
   if (!active(0)?.rows.some((x) => x.blocks)) return "";
   return `<label>Settimane della scheda<select id="block">${["Seleziona il blocco", "1–3", "4–6", "7–9"].map((v, i) => `<option value="${i}" ${d.block === i ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
 }
-function buildMeals(plan, days, only, excluded, pantry) {
-  const menu = [];
-  const free = Number($("#free").value);
-  const swap = $("#swap").checked;
-  if (free > days)
-    throw Error("Seleziona un giorno compreso nel periodo da generare.");
-  for (let day = 1; day <= days; day++) {
-    const options = { ...(day === free ? plan.special : plan.normal) };
-    if (day === free && swap)
-      [options.Pranzo, options.Cena] = [options.Cena, options.Pranzo];
-    for (const meal of only ? [only] : Object.keys(options)) {
-      if (!Object.hasOwn(options, meal))
-        throw Error("Pasto assente nella giornata selezionata");
-      if (!options[meal].length) {
-        menu.push({ day, meal, free: true });
-        continue;
-      }
-      const allowed = options[meal]
-        .map((groups) =>
-          groups.map((group) =>
-            group
-              .map((choice) => [choice].flat())
-              .filter((parts) =>
-                parts.every(
-                  (x) =>
-                    (!pantry.length || pantry.includes(x.name.toLowerCase())) &&
-                    !excluded.some((v) => x.name.toLowerCase().includes(v)),
-                ),
-              ),
-          ),
-        )
-        .filter((groups) => groups.every((group) => group.length));
-      if (!allowed.length)
-        throw Error(
-          "Nessuna combinazione per " +
-            meal +
-            ". Controlla dispensa ed esclusioni.",
-        );
-      const cycle = day - 1 + (d.offset || 0);
-      const index = cycle % allowed.length;
-      for (const [group, choices] of allowed[index].entries()) {
-        const pick =
-          (cycle * (choices.length > 20 ? 17 : 1) +
-            (meal === "Cena" ? Math.floor(choices.length / 2) : 0)) %
-          choices.length;
-        choices[pick].forEach((item, part) =>
-          menu.push({
-            ...item,
-            meal,
-            day,
-            group,
-            part,
-            choices,
-            selected: pick,
-            linked: true,
-            variant: index,
-          }),
-        );
-      }
-    }
-  }
-  d.free = free;
-  d.swap = swap;
-  return menu;
-}
 function changeGroup(x, index) {
+  const before = shopping(d.menu);
   const match = (a) =>
     a.day === x.day && a.meal === x.meal && a.group === x.group;
   const first = d.menu.findIndex(match);
@@ -1253,20 +1376,17 @@ function changeGroup(x, index) {
     ...x.choices[index].map((item, part) => ({
       ...x,
       ...item,
+      group: x.group,
       part,
       selected: index,
     })),
   );
-  d.cart = {};
+  updateCart(before);
 }
 function choicePicker(x) {
   if (x.part || x.choices.length < 2) return "";
-  return `<label>Alternativa prevista<select data-choice="${d.menu.indexOf(x)}">${x.choices.map((parts, i) => `<option value="${i}" ${i === x.selected ? "selected" : ""}>${esc(parts.map((a) => a.name + " " + a.qty + " " + a.unit).join(" + "))}</option>`).join("")}</select></label>`;
+  return `<label>Al posto di ${esc(x.name)}<select data-choice="${d.menu.indexOf(x)}">${x.choices.map((parts, i) => `<option value="${i}" ${i === x.selected ? "selected" : ""}>${esc(parts.map((a) => a.name + " " + a.qty + " " + a.unit).join(" + "))}</option>`).join("")}</select></label>`;
 }
-function specialPicker(plan) {
-  return `<section><p>${esc(plan.info)}</p><label>Giornata con pasto libero<select id="free">${Array.from({ length: 8 }, (_, i) => `<option value="${i}" ${d.free === i ? "selected" : ""}>${i ? "Giorno " + i : "Nessuna"}</option>`).join("")}</select></label><label><input id="swap" type=checkbox ${d.swap ? "checked" : ""}> Inverti pranzo e cena nel giorno libero</label><small>Per generare una sola giornata con pasto libero seleziona Giorno 1. Un nuovo menu sostituisce quello precedente.</small></section>`;
-}
-
 let dietDraft = false;
 function dietReview() {
   return `<h2>Dieta · Verifica</h2><label>PDF locale<input type=file accept="application/pdf" id="file"></label><div class="grid dietReview">
