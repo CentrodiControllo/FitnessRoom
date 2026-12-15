@@ -900,3 +900,12 @@ main section h3 {
   .displayTools #status { order: 0; width: auto; font-size: 11px; }
   #fullScreen { font-size: 12px; }
 }
+.weekPicker { margin: 12px 0; }
+.weekPicker summary { color:#8ceaff; cursor:pointer; padding:10px 0; }
+.weekPicker select,.weekPicker input[type=date]{width:100%; min-width:0;}
+.progression {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.progression button {padding:8px 0;font-size:18px;}
+.progression button small {font-size:12px;}
+.progression [aria-pressed=true] {border-color:#5ffaff;background:linear-gradient(#007eb2,#0043ae);box-shadow:inset 0 0 12px #00deff99;}
+.progression [aria-pressed=true] small {color:white;}
+.progression + small {margin:4px 0 12px;}

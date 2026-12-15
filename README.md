@@ -35,3 +35,7 @@ Con una dieta attiva scegli **Giornata → Genera giornata**. Apri **Come si pre
 **Settimana** genera sette giorni. **Frigorifero** cerca un pasto completo tra gli alimenti selezionati. Ogni nuovo menu sposta il precedente in **I miei piani → Altri piani**. Da **Componi tu** scegli giornata o settimana e conferma i pasti uno alla volta. Puoi interrompere e riprendere da **Continua le scelte**. I pasti ancora da confermare contengono proposte iniziali. Con una nuova dieta, i menu della precedente restano consultabili. **Meal Prep** raggruppa le preparazioni e **Spesa** somma le quantità per alimento, unità e stato.
 
 In **Valori da etichetta** usa la stessa unità e lo stesso stato dell’alimento nel piano. Il totale richiede dati completi per tutte le voci. Verifica le preparazioni con il piano originale, soprattutto per allergeni e alimenti con indicazioni speciali.
+
+## Progressione della scheda
+
+In Home o Allenamento scegli Settimana corrente (1–9). In Data di inizio e avanzamento imposta il primo giorno per avanzare ogni sette giorni fino alla nona settimana. La scelta manuale sospende l’automatismo. Se la scheda aveva già un blocco, viene mostrata la prima settimana di quel blocco. Durante la sessione puoi toccare un blocco per cambiare solo l’obiettivo dell’esercizio corrente. Le serie svolte mantengono il proprio obiettivo.

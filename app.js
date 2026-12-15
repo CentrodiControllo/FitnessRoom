@@ -1,3 +1,4 @@
+import { currentWeek, localDay } from "./weeks.js";
 import {
   menuFor,
   generateMenu,
@@ -128,12 +129,9 @@ function days() {
         const items = structuredClone(
           active(0).rows.filter((x) => x.day === day),
         );
-        for (const x of items)
-          if (x.blocks) {
-            if (!d.block) throw Error("Seleziona le settimane della scheda");
-            x.reps = x.blocks[d.block - 1];
-          }
+        const trainingWeek = applyWeek(items);
         d.session = {
+          trainingWeek,
           day,
           trial: !!$("#trial")?.checked,
           items,
@@ -233,7 +231,7 @@ function summary(name) {
     .slice(0, 3)
     .map(
       ({ s, x, sets }) =>
-        `<small>${date(s.finish)} · ${esc(x.count)} × ${esc(x.reps)} · ${sets.map((l) => esc(l.kg) + " kg" + (l.rep ? " × " + esc(l.rep) : "")).join(", ")}</small>`,
+        `<small>${date(s.finish)} · ${sets.some(l=>l.target) ? "Obiettivi " + sets.map(l=>esc(l.target ?? x.reps)).join(" / ") : esc(x.count)+" × "+esc(x.reps)} · ${sets.map((l) => esc(l.kg) + " kg" + (l.rep ? " × " + esc(l.rep) : "")).join(", ")}</small>`,
     )
     .join("");
 }
@@ -254,6 +252,7 @@ function trainingHistory() {
         }
         d.session = {
           day: h.day,
+          trainingWeek: applyWeek(items),
           items,
           start: now(),
           version: h.version,
@@ -270,7 +269,7 @@ function trainingHistory() {
         .map(
           (x, i) =>
             `<p>${esc(x.name)} · ${logs(h, i)
-              .map((l) => esc(l.kg) + " kg")
+              .map((l) => esc(l.kg) + " kg" + (l.target ? " (obiettivo " + esc(l.target) + ")" : ""))
               .join(", ")}</p>`,
         )
         .join("")}</details>
@@ -307,12 +306,12 @@ function train() {
   const kg = x.kg ?? previous(x.name)[0]?.sets.at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
   const total = s.items.reduce((a, b) => a + Number(b.count), 0);
-  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}</strong><small id="duration"></small>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a>` : ""}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
- <section><h2>${esc(x.name)}</h2>${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${summary(x.name)}
+  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${active(0)?.pdf ? `<a href="${esc(active(0).pdf)}" download="scheda.pdf">PDF scheda</a>` : ""}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
+ <section><h2>${esc(x.name)}</h2>${progression(x)}${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${summary(x.name)}
  ${logs(s, i)
    .map(
      (v, j) =>
-       `<small>✓ Serie ${j + 1} · ${esc(v.kg)} kg · ${esc(v.rep || "—")} rip.</small>`,
+       `<small>✓ Serie ${j + 1} · ${esc(v.kg)} kg · ${esc(v.rep || "—")} rip.${v.target ? " · obiettivo " + esc(v.target) : ""}</small>`,
    )
    .join(
      "",
@@ -343,7 +342,13 @@ function train() {
            )
              throw Error("Controlla i valori");
            adjust(0);
-           s.log.push({ i, kg: x.kg, rep: $("#rep").value, time: now() });
+           s.log.push({
+             i,
+             kg: x.kg,
+             rep: $("#rep").value,
+             ...(x.blocks ? { target: x.reps } : {}),
+             time: now(),
+           });
            x.rep = "";
            delete s.paused;
            s.end = now() + x.rest * 1000;
@@ -1293,8 +1298,29 @@ document.onchange = async (e) => {
       await importFile(file, t.id);
       return;
     }
-    if (t.id === "block") {
-      d.block = Number(t.value);
+    if (["trainingWeek", "trainingStart", "autoWeek"].includes(t.id)) {
+      const plan = active(0);
+      const old = currentWeek(plan, d.block);
+      if (t.id === "trainingWeek") {
+        plan.manualWeek = Number(t.value);
+        plan.autoWeek = false;
+      } else if (t.id === "trainingStart") {
+        if (!t.value || !t.checkValidity()) {
+          t.value = plan.startDay || "";
+          throw Error("Scegli una data di inizio valida, fino a oggi.");
+        }
+        plan.startDay = t.value;
+        plan.autoWeek = true;
+      } else {
+        plan.manualWeek = old;
+        plan.autoWeek = t.checked;
+      }
+      d.block = Math.ceil(currentWeek(plan, d.block) / 3);
+      const trial = $("#trial")?.checked;
+      const expanded = t.closest(".weekPicker").querySelector("details").open;
+      render();
+      if ($("#trial")) $("#trial").checked = trial;
+      $(".weekPicker details").open = expanded;
       await save();
       return;
     }
@@ -1637,9 +1663,42 @@ function reviewPlans() {
     go(0);
   })}`;
 }
+function applyWeek(items) {
+  const plan = active(0);
+  if (!plan?.rows.some((x) => x.blocks)) return;
+  const w = currentWeek(plan, d.block);
+  for (const x of items)
+    if (x.blocks) x.reps = x.blocks[Math.floor((w - 1) / 3)];
+  return w;
+}
+const ranges = ["1–3", "4–6", "7–9"];
 function blockPicker() {
-  if (!active(0)?.rows.some((x) => x.blocks)) return "";
-  return `<label>Settimane della scheda<select id="block">${["Seleziona il blocco", "1–3", "4–6", "7–9"].map((v, i) => `<option value="${i}" ${d.block === i ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
+  const plan = active(0);
+  if (!plan?.rows.some((x) => x.blocks)) return "";
+  const w = currentWeek(plan, d.block);
+  return `<div class="weekPicker">
+ <label>Settimana corrente<select id="trainingWeek">${Array.from({ length: 9 }, (_, i) => `<option value="${i + 1}" ${w === i + 1 ? "selected" : ""}>Settimana ${i + 1} · Blocco ${ranges[Math.floor(i / 3)]}</option>`).join("")}</select></label>
+ <small>${plan.autoWeek ? "Automatica · " + (w === 9 ? "Resta alla settimana 9" : "Avanza ogni 7 giorni") : "Manuale · La settimana resta fissa"}</small>
+ <details><summary>Data di inizio e avanzamento</summary>
+ <label>Inizio della settimana 1<input type="date" id="trainingStart" max="${localDay()}" value="${esc(plan.startDay || "")}"></label>
+ <small>Imposta la data per attivare il calcolo automatico. Se scegli una settimana a mano, il calcolo si ferma.</small>
+ ${plan.startDay ? `<label><input id="autoWeek" type="checkbox" ${plan.autoWeek ? "checked" : ""}> Avanza automaticamente</label>` : ""}
+ </details></div>`;
+}
+function progression(x) {
+  if (!x.blocks) return "";
+  return `<div class="progression">${x.blocks
+    .map(
+      (r, i) =>
+        `<button aria-pressed="${x.reps === r}" data-i="${
+          actions.push(() => {
+            x.reps = r;
+          }) - 1
+        }"><small>Sett. ${ranges[i]}</small>${esc(x.count)} × ${esc(r)}</button>`,
+    )
+    .join(
+      "",
+    )}</div><small>Cambia solo questo esercizio per la sessione in corso.</small>`;
 }
 function changeGroup(x, index) {
   const before = shopping(d.menu);
@@ -1767,7 +1826,8 @@ const screenButton = document.getElementById("fullScreen");
 const installedFull = matchMedia("(display-mode: fullscreen)");
 function updateScreenButton() {
   const expanded = !!document.fullscreenElement;
-  screenButton.hidden = !expanded && (installedFull.matches || !document.fullscreenEnabled);
+  screenButton.hidden =
+    !expanded && (installedFull.matches || !document.fullscreenEnabled);
   screenButton.innerHTML = expanded
     ? icon(Minimize) + "Riduci"
     : icon(Maximize) + "Schermo intero";
@@ -1775,9 +1835,14 @@ function updateScreenButton() {
 screenButton.onclick = async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    else
+      await document.documentElement.requestFullscreen({
+        navigationUI: "hide",
+      });
   } catch {
-    alert("Questa finestra non consente il cambio di visualizzazione. Apri Fitness Room in Chrome e installa l’app dalla schermata Home.");
+    alert(
+      "Questa finestra non consente il cambio di visualizzazione. Apri Fitness Room in Chrome e installa l’app dalla schermata Home.",
+    );
   }
 };
 document.addEventListener("fullscreenchange", updateScreenButton);
