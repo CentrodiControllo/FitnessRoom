@@ -16,3 +16,17 @@ with sync_playwright() as pw:
     page.emulate_media(media="screen")
     assert page.request.get("http://localhost:4173/app.webmanifest").json()["display"] == "fullscreen"
     print("OK")
+    page.locator("nav button").nth(1).click()
+    assert page.evaluate("document.fullscreenElement === null")
+    mobile = browser.new_page(has_touch=True, viewport={"width":390, "height":820})
+    mobile.set_default_timeout(5000)
+    mobile.goto("http://localhost:4173/")
+    mobile.locator("nav button").nth(1).tap()
+    mobile.wait_for_function("document.fullscreenElement === document.documentElement")
+    assert mobile.inner_text("main h1") == "Allenamento"
+    mobile.get_by_role("button", name="Riduci").tap()
+    mobile.wait_for_function("document.fullscreenElement === null")
+    mobile.locator("nav button").first.tap()
+    mobile.wait_for_timeout(250)
+    assert mobile.evaluate("document.fullscreenElement === null")
+    print("Touch OK")

@@ -1832,13 +1832,41 @@ function updateScreenButton() {
     ? icon(Minimize) + "Riduci"
     : icon(Maximize) + "Schermo intero";
 }
+const enterFullScreen = () =>
+  document.documentElement.requestFullscreen({ navigationUI: "hide" });
+
+let automaticScreen = document.fullscreenEnabled && !installedFull.matches;
+async function expandOnce() {
+  if (!automaticScreen || document.fullscreenElement || installedFull.matches) return;
+  automaticScreen = false;
+  try {
+    await enterFullScreen();
+  } catch {
+    // Embedded browsers can refuse fullscreen. Keep the manual control available.
+    updateScreenButton();
+  }
+}
+
+if (automaticScreen) {
+  document.addEventListener("click", (event) => {
+    if (!automaticScreen || !event.isTrusted || !event.detail) return;
+    if (event.target.closest("a, input, select, textarea, label, #fullScreen, [contenteditable]")) return;
+    expandOnce();
+  }, true);
+
+  // Only request on load if the browser explicitly allows it without a gesture.
+  navigator.permissions?.query({name:"fullscreen", allowWithoutGesture:true})
+    .then(({state}) => {
+      if (state === "granted" && document.visibilityState === "visible")
+        expandOnce();
+    }).catch(() => {});
+}
+
 screenButton.onclick = async () => {
+  automaticScreen = false;
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
-    else
-      await document.documentElement.requestFullscreen({
-        navigationUI: "hide",
-      });
+    else await enterFullScreen();
   } catch {
     alert(
       "Questa finestra non consente il cambio di visualizzazione. Apri Fitness Room in Chrome e installa l’app dalla schermata Home.",
