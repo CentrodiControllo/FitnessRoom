@@ -948,3 +948,22 @@ body:has(.pdfReader[open]) {overflow:hidden;}
 .readerSheet canvas {display:block;max-width:none;height:auto;}
 .readerSheet span {display:block;padding:18px;}
 #readerCount {min-width:52px;text-align:center;font-variant-numeric:tabular-nums;}
+
+.loads {margin:12px 0; font-variant-numeric:tabular-nums;}
+.loads table {width:100%; table-layout:fixed; border-spacing:0 4px; text-align:center; font-size:clamp(13px,3.8vw,17px);}
+.loads th:first-child {width:18%;}
+.loads thead {color:#b4d9f6; font-size:.9em;}
+.loads tbody tr {background:#00152c99;}
+.loads td,.loads th {padding:5px 1px; overflow-wrap:anywhere;}
+.loads tbody th {border-radius:11px 0 0 11px;}
+.loads td:last-child {border-radius:0 11px 11px 0;}
+.loads td:nth-child(3) {font-weight:700;}
+.loads td small {font-size:11px;font-weight:400;}
+.loads tr[aria-current] {background:linear-gradient(100deg,#005c91,#00376f);outline:1px solid #21dbff;border-radius:11px;}
+.loads .gain {color:#5dffac;}
+.loads .drop {color:#ffcb86;}
+.workoutRecap summary,.loadChart summary {padding:9px 0;cursor:pointer;}
+.workoutRecap details {border-top:1px solid #33789f;}
+.loadChart div {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;}
+.loadChart progress {margin:8px 0;height:10px;}
+#kg {font-size:22px;text-align:center;font-weight:700;}

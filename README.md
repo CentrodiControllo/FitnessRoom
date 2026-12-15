@@ -43,3 +43,7 @@ In Home o Allenamento scegli Settimana corrente (1–9). In Data di inizio e ava
 ## Consultare i PDF
 
 Usa **Vedi PDF allenamento** o **Vedi PDF dieta** per consultare il documento nella finestra interna. Le frecce cambiano pagina, le lenti regolano lo zoom e la X riporta alla schermata precedente. Durante un allenamento il lettore apre la pagina dell’esercizio se disponibile. Per salvare il file originale usa la freccia di download. Questi comandi sono disponibili sul dispositivo che conserva il PDF.
+
+## Confronto carichi
+
+Nella sessione, Prima mostra i kg dell’ultima seduta completata con lo stesso esercizio nello stesso giorno di scheda. Oggi evidenzia la serie in corso e Diff. kg indica la variazione rispetto alla stessa serie. I pesi proposti sono modificabili. Un trattino indica un dato assente. Apri Andamento per vedere il massimo delle ultime sei sedute. Al termine trovi il riepilogo nella Home e i confronti in Allenamento → Allenamenti completati → Vedi esercizi e carichi.

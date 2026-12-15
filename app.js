@@ -1,3 +1,4 @@
+import { priorLoads, difference } from "./loads.js";
 import { pdfTools } from "./pdf-reader.js";
 import { currentWeek, localDay } from "./weeks.js";
 import {
@@ -80,6 +81,7 @@ const active = (k) => d.plans[k].at(-1),
   btn = (label, fn, c = "") =>
     `<button class="${c}" data-i="${actions.push(fn) - 1}">${esc(label)}</button>`;
 const go = (n) => {
+  if (n !== 0) justFinished = null;
   if (n === 2) openFood("home");
   page = n;
   scrollTo(0, 0);
@@ -180,9 +182,9 @@ function home() {
   };
   const tile = (a, label, action) =>
     `<button data-i="${actions.push(action) - 1}">${icon(a)}${label}</button>`;
-  return `<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}${d.nickname ? ", " + esc(d.nickname) : ""} 👋</h1>Pronto per il tuo allenamento?</div>
+  return `${last && last === justFinished && !d.session ? workoutRecap(last) : ""}<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}${d.nickname ? ", " + esc(d.nickname) : ""} 👋</h1>Pronto per il tuo allenamento?</div>
  ${!active(0) && !active(1) ? planInput() : ""}<div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
- ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}${pdfTools(active(0),0)}</section>
+ ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}${pdfTools(active(0), 0)}</section>
  <section><h2>${icon(CalendarDays)} Obiettivo settimanale</h2><small>Da lunedì</small><b>${n} di 3 completati</b><progress max="3" value="${n}"></progress><div class="row">${[1, 2, 3].map((i) => `<small>${i <= n ? "🟢" : "○"} Sessione ${i}</small>`).join("")}</div>${
    last && !d.session
      ? btn("Gestisci allenamenti", () => {
@@ -191,7 +193,7 @@ function home() {
        })
      : ""
  }</section>
- <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad, "Genera pasto", () => target("single"))}${tile(CalendarDays, "Genera giornata", () => target("day"))}${tile(CalendarRange, "Genera settimana", () => target("week"))}${tile(ChefHat, "Meal Prep", () => target("prep"))}</div>${pdfTools(active(1),1)}</section>
+ <section class="food wide"><h2>${icon(Utensils)} Alimentazione</h2><div class="tiles">${tile(Salad, "Genera pasto", () => target("single"))}${tile(CalendarDays, "Genera giornata", () => target("day"))}${tile(CalendarRange, "Genera settimana", () => target("week"))}${tile(ChefHat, "Meal Prep", () => target("prep"))}</div>${pdfTools(active(1), 1)}</section>
  <section class="shopping"><h2>${icon(ShoppingCart)} Lista della spesa</h2>${shopping
    .slice(0, 3)
    .map((k) => `<small>${d.cart[k] ? "✓" : "○"} ${esc(k)}</small>`)
@@ -225,21 +227,116 @@ function previous(name) {
       ),
     );
 }
-function summary(name) {
+function summary(name, day) {
   return previous(name)
+    .filter((r) => day == null || r.s.day === day)
     .slice(0, 3)
     .map(
       ({ s, x, sets }) =>
-        `<small>${date(s.finish)} · ${sets.some(l=>l.target) ? "Obiettivi " + sets.map(l=>esc(l.target ?? x.reps)).join(" / ") : esc(x.count)+" × "+esc(x.reps)} · ${sets.map((l) => esc(l.kg) + " kg" + (l.rep ? " × " + esc(l.rep) : "")).join(", ")}</small>`,
+        `<small>${date(s.finish)} · ${sets.some((l) => l.target) ? "Obiettivi " + sets.map((l) => esc(l.target ?? x.reps)).join(" / ") : esc(x.count) + " × " + esc(x.reps)} · ${sets.map((l) => esc(l.kg) + " kg" + (l.rep ? " × " + esc(l.rep) : "")).join(", ")}</small>`,
     )
     .join("");
 }
+const numberKg = (n) =>
+  Number.isFinite(n)
+    ? n.toLocaleString("it-IT", { maximumFractionDigits: 2 })
+    : "—";
+function delta(value, old) {
+  const n = difference(value, old);
+  return `<span class="${n > 0 ? "gain" : n < 0 ? "drop" : ""}">${n > 0 ? "+" : ""}${numberKg(n)}</span>`;
+}
+function setCell(set) {
+  if (!set) return "—";
+  return (
+    numberKg(set.kg) +
+    (set.rep ? `<small>${esc(set.rep)} rip.</small>` : "") +
+    (set.target ? `<small>obiettivo ${esc(set.target)}</small>` : "")
+  );
+}
+function loadTable(x, done, past, draft) {
+  const old = past?.sets || [];
+  const live = draft !== undefined;
+  const count = Math.max(
+    done.length,
+    old.length,
+    live ? Math.min(Number(x.count), Math.max(done.length + 1, 20)) : 0,
+  );
+  return `<div class="loads"><small>${past ? "Precedente · " + date(past.finish) : "Prima registrazione per questo giorno"} · kg</small>
+  <table><thead><tr><th>Serie</th><th>Prima</th><th>${live ? "Oggi" : "Seduta"}</th><th>Diff. kg</th></tr></thead>
+  <tbody>${Array.from({ length: count }, (_, j) => {
+    const current = live && j === done.length && j < x.count;
+    return `<tr ${current ? 'aria-current="step"' : ""}>
+      <th>${j + 1}${done[j] ? " ✓" : ""}</th>
+      <td>${setCell(old[j])}</td>
+      <td>${current ? `<span id="draftKg">${numberKg(draft)}</span><small>in corso</small>` : setCell(done[j])}</td>
+      <td ${current ? 'id="draftDelta"' : ""}>${delta(current ? draft : done[j]?.kg, old[j]?.kg)}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
+}
+function chart(records) {
+  if (!records.length) return "";
+  const points = records
+    .slice()
+    .reverse()
+    .map((r) => ({
+      day: date(r.finish),
+      peak: Math.max(...r.sets.map((l) => l.kg)),
+    }));
+  const max = Math.max(1, ...points.map((p) => p.peak));
+  return `<details class="loadChart"><summary>Andamento · carico massimo</summary>${points.map((p) => `<div><small>${p.day}</small><progress max="${max}" value="${p.peak}"></progress><b>${numberKg(p.peak)} kg</b></div>`).join("")}</details>`;
+}
+let justFinished;
+function workoutRecap(s) {
+  const counts = { up: 0, down: 0, same: 0 };
+  const cards = s.items
+    .map((x, i) => {
+      const past = priorLoads(d.history.slice(0, -1), s, i)[0];
+      const done = logs(s, i);
+      done.forEach((v, j) => {
+        const diff = difference(v.kg, past?.sets[j]?.kg);
+        if (diff !== null)
+          counts[diff > 0 ? "up" : diff < 0 ? "down" : "same"]++;
+      });
+      return `<details><summary>${esc(x.name)} · ${numberKg(Math.max(...done.map((l) => l.kg)))} kg max</summary>${loadTable(x, done, past)}</details>`;
+    })
+    .join("");
+  return `<section class="workoutRecap"><h2>Allenamento completato</h2><small>Giorno ${esc(s.day)} · ${s.log.length} serie · ${date(s.finish)}</small>
+  <p>${counts.up + counts.down + counts.same ? `Carico aumentato in ${counts.up} serie, invariato in ${counts.same}, ridotto in ${counts.down}.` : "Prima registrazione. Al prossimo allenamento potrai confrontare i carichi."}</p>
+  ${cards}${btn("Chiudi riepilogo", () => {
+    justFinished = null;
+  })}</section>`;
+}
+document.addEventListener(
+  "toggle",
+  ({ target }) => {
+    if (
+      !target.matches?.("details[data-session]") ||
+      !target.open ||
+      target.querySelector(".loads")
+    )
+      return;
+    const index = Number(target.dataset.session);
+    const h = d.history[index];
+    if (!h) return;
+    const past = d.history.slice(0, index);
+    target.insertAdjacentHTML(
+      "beforeend",
+      h.items
+        .map((x, i) => {
+          const records = priorLoads(past, h, i);
+          const sets = logs(h, i);
+          return `<h4>${esc(x.name)}</h4>${loadTable(x, sets, records[0])}${chart([{ finish: h.finish, sets }, ...records.slice(0, 5)])}`;
+        })
+        .join(""),
+    );
+  },
+  true,
+);
 function trainingHistory() {
   if (!d.history.length) return "";
   const entries = d.history
     .slice()
     .reverse()
-    .map((h) => {
+    .map((h, position) => {
       const stamp =
         date(h.finish) + " · " + new Date(h.finish).toLocaleTimeString("it-IT");
       const repeat = () => {
@@ -264,14 +361,7 @@ function trainingHistory() {
       };
       return `<div class="historyEntry"><h3>Giorno ${esc(h.day)} · ${stamp}</h3>
       <small>${h.log.length} serie · ${Math.floor((h.finish - h.start) / 60000)} min</small>
-      <details><summary>Vedi esercizi e carichi</summary>${h.items
-        .map(
-          (x, i) =>
-            `<p>${esc(x.name)} · ${logs(h, i)
-              .map((l) => esc(l.kg) + " kg" + (l.target ? " (obiettivo " + esc(l.target) + ")" : ""))
-              .join(", ")}</p>`,
-        )
-        .join("")}</details>
+      <details data-session="${d.history.length - 1 - position}"><summary>Vedi esercizi e carichi</summary></details>
       ${h.version === active(0)?.id ? btn("Ripeti allenamento", repeat, "on") : ""}
       ${btn(
         "Elimina sessione",
@@ -296,28 +386,22 @@ function trainingHistory() {
 function train() {
   const s = d.session;
   if (!s)
-    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${esc(active(0)?.info)}</p>${blockPicker()}${active(0) ? `<label class="trial"><input id="trial" type="checkbox"> Modalità prova · senza registrare i risultati</label>` : ""}<p>${days()}</p>${pdfTools(active(0),0)}</section>${trainingHistory()}${archive(0,false)}`;
+    return `<section>${active(0) ? "Seleziona il giorno" : "Importa la scheda per iniziare"}<p>${esc(active(0)?.info)}</p>${blockPicker()}${active(0) ? `<label class="trial"><input id="trial" type="checkbox"> Modalità prova · senza registrare i risultati</label>` : ""}<p>${days()}</p>${pdfTools(active(0), 0)}</section>${trainingHistory()}${archive(0, false)}`;
   if (!s.items[focus]) focus = 0;
   const i = focus,
     x = s.items[i],
     n = logs(s, i).length,
     step = d.steps[x.name] || 2.5;
-  const kg = x.kg ?? previous(x.name)[0]?.sets.at(-1)?.kg ?? 0;
+  const records = priorLoads(d.history, s, i);
+  const kg = x.kg ?? records[0]?.sets[n]?.kg ?? logs(s, i).at(-1)?.kg ?? 0;
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
   const total = s.items.reduce((a, b) => a + Number(b.count), 0);
-  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${pdfTools(active(0),0,x.page)}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
- <section><h2>${esc(x.name)}</h2>${progression(x)}${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${summary(x.name)}
- ${logs(s, i)
-   .map(
-     (v, j) =>
-       `<small>✓ Serie ${j + 1} · ${esc(v.kg)} kg · ${esc(v.rep || "—")} rip.${v.target ? " · obiettivo " + esc(v.target) : ""}</small>`,
-   )
-   .join(
-     "",
-   )}<p>Serie completate ${n}/${esc(x.count)}</p><label>Carico in kg ${x.kg == null ? "(proposta)" : ""}</label>
+  return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${pdfTools(active(0), 0, x.page)}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}</article>
+ <section><h2>${esc(x.name)}</h2>${progression(x)}${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${loadTable(x, logs(s, i), records[0], kg)}
+ <p>Serie completate ${n}/${esc(x.count)}</p><label for="kg">Carico in kg ${x.kg == null ? "(proposta)" : ""}</label>
  <div class="row">${btn("−", () => adjust(-step))}<input style="width:45%" id="kg" type=number min=0 step=any value="${esc(kg)}">${btn("+", () => adjust(step))}</div>
- Passo ${[1, 2.5, 5].map((a) => btn(a, () => (d.steps[x.name] = a), step === a ? "on" : "")).join("")}
- <label>Ripetizioni effettive<input id="rep" type=number min=0 placeholder="${esc(x.sequence?.[n] ?? x.reps)}" value="${esc(x.rep)}"></label><label>Note<input id="memo" value="${esc(x.memo)}"></label></section>
+ Passo ${[1, 2.5, 5].map((a) => btn(numberKg(a), () => (d.steps[x.name] = a), step === a ? "on" : "")).join("")}
+ <label>Ripetizioni effettive<input id="rep" type=number min=0 placeholder="${esc(x.sequence?.[n] ?? x.reps)}" value="${esc(x.rep)}"></label><label>Note<input id="memo" value="${esc(x.memo)}"></label>${chart(records)}${records.length ? `<details><summary>Ultime sessioni</summary>${summary(x.name, s.day)}</details>` : ""}</section>
  <div class="sticky"><div class="row"><strong id="timer"></strong>${btn(
    s.paused != null ? "Riprendi" : "Pausa",
    () => {
@@ -348,6 +432,7 @@ function train() {
              ...(x.blocks ? { target: x.reps } : {}),
              time: now(),
            });
+           delete x.kg;
            x.rep = "";
            delete s.paused;
            s.end = now() + x.rest * 1000;
@@ -363,8 +448,10 @@ function train() {
              focus = s.items.findIndex((a, j) => logs(s, j).length < a.count);
              if (focus < 0) {
                s.finish = now();
-               if (!s.trial) d.history.push(s);
-               else
+               if (!s.trial) {
+                 d.history.push(s);
+                 justFinished = s;
+               } else
                  alert(
                    "Prova terminata. Conteggio e progressi sono invariati.",
                  );
@@ -380,7 +467,10 @@ function train() {
  }</div>${
    s.log.length
      ? btn("Annulla ultima serie", () => {
-         focus = s.log.pop().i;
+         const undone = s.log.pop();
+         focus = undone.i;
+         s.items[focus].kg = undone.kg;
+         s.items[focus].rep = undone.rep;
          delete s.paused;
          s.end = 0;
        })
@@ -421,17 +511,25 @@ document.oninput = (e) => {
     return;
   }
   if (page === 1 && x && ["kg", "rep", "memo"].includes(id)) {
+    if (id === "kg" && $("#draftKg")) {
+      const kg = e.target.checkValidity() ? e.target.valueAsNumber : NaN;
+      const before = priorLoads(d.history, d.session, focus)[0]?.sets[
+        logs(d.session, focus).length
+      ];
+      $("#draftKg").textContent = numberKg(kg);
+      $("#draftDelta").innerHTML = delta(kg, before?.kg);
+    }
     x[id] = id === "kg" ? +e.target.value : e.target.value;
     save();
   }
 };
-function archive(k,showActive=true) {
+function archive(k, showActive = true) {
   return d.plans[k]
     .slice()
     .reverse()
     .map(
       (p, i) =>
-        `<section>${i ? "Archivio" : "Attiva"} · ${date(p.id)} ${i||showActive?pdfTools(p,k):""}<details><summary>Dettagli</summary><pre>${esc(p.text)}</pre></details></section>`,
+        `<section>${i ? "Archivio" : "Attiva"} · ${date(p.id)} ${i || showActive ? pdfTools(p, k) : ""}<details><summary>Dettagli</summary><pre>${esc(p.text)}</pre></details></section>`,
     )
     .join("");
 }
@@ -847,7 +945,7 @@ function nutrition() {
   const back = btn("‹ Alimentazione", () => openFood("home"), "back");
   const tile = (svg, title, sub, view) =>
     `<button class="foodTile" data-i="${actions.push(() => openFood(view)) - 1}">${icon(svg)}<span>${title}</span><small>${sub}</small></button>`;
-  const panel = `<section class="myPlans"><h2>I miei piani</h2>${pdfTools(plan,1)}
+  const panel = `<section class="myPlans"><h2>I miei piani</h2>${pdfTools(plan, 1)}
  ${
    d.menu.length
      ? `<small>${d.step != null ? "IN COMPILAZIONE" : "PIANO ATTIVO"} · Salvataggio automatico</small><h3>${esc(currentTitle())}</h3>
@@ -1629,7 +1727,7 @@ async function loadPlans(box) {
   render();
 }
 function reviewPlans() {
-  return `<h2>Verifica i due piani</h2><p>Apri gli originali e confronta le voci prima di attivarli. I piani precedenti resteranno in archivio. Il nuovo piano sostituirà il menu e la lista della spesa.</p>${incoming.map((p, i) => `<section><h2>${i ? "Alimentazione" : "Allenamento · " + p.rows.length + " esercizi"}</h2>${pdfTools(p,i)}<p>${esc(p.info)}</p><details><summary>Controlla dati estratti</summary><pre>${esc(p.text)}</pre></details><label><input id="confirm${i}" type=checkbox> Ho verificato questo piano</label></section>`).join("")}${btn(
+  return `<h2>Verifica i due piani</h2><p>Apri gli originali e confronta le voci prima di attivarli. I piani precedenti resteranno in archivio. Il nuovo piano sostituirà il menu e la lista della spesa.</p>${incoming.map((p, i) => `<section><h2>${i ? "Alimentazione" : "Allenamento · " + p.rows.length + " esercizi"}</h2>${pdfTools(p, i)}<p>${esc(p.info)}</p><details><summary>Controlla dati estratti</summary><pre>${esc(p.text)}</pre></details><label><input id="confirm${i}" type=checkbox> Ho verificato questo piano</label></section>`).join("")}${btn(
     "Attiva i due piani",
     () => {
       if (!$("#confirm0").checked || !$("#confirm1").checked)
@@ -1819,14 +1917,14 @@ function exercisePicker(s, i) {
    .join("")}</div>`;
 }
 
-
 const installedFull = matchMedia("(display-mode: fullscreen)");
 const enterFullScreen = () =>
   document.documentElement.requestFullscreen({ navigationUI: "hide" });
 
 let automaticScreen = document.fullscreenEnabled && !installedFull.matches;
 async function expandOnce() {
-  if (!automaticScreen || document.fullscreenElement || installedFull.matches) return;
+  if (!automaticScreen || document.fullscreenElement || installedFull.matches)
+    return;
   automaticScreen = false;
   try {
     await enterFullScreen();
@@ -1836,16 +1934,27 @@ async function expandOnce() {
 }
 
 if (automaticScreen) {
-  document.addEventListener("click", (event) => {
-    if (!automaticScreen || !event.isTrusted || !event.detail) return;
-    if (event.target.closest("dialog, [data-reader], a, input, select, textarea, label, [contenteditable]")) return;
-    expandOnce();
-  }, true);
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (!automaticScreen || !event.isTrusted || !event.detail) return;
+      if (
+        event.target.closest(
+          "dialog, [data-reader], a, input, select, textarea, label, [contenteditable]",
+        )
+      )
+        return;
+      expandOnce();
+    },
+    true,
+  );
 
   // Only request on load if the browser explicitly allows it without a gesture.
-  navigator.permissions?.query({name:"fullscreen", allowWithoutGesture:true})
-    .then(({state}) => {
+  navigator.permissions
+    ?.query({ name: "fullscreen", allowWithoutGesture: true })
+    .then(({ state }) => {
       if (state === "granted" && document.visibilityState === "visible")
         expandOnce();
-    }).catch(() => {});
+    })
+    .catch(() => {});
 }
