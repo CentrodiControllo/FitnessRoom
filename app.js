@@ -136,6 +136,7 @@ function days() {
         );
         const trainingWeek = applyWeek(items);
         d.session = {
+          id: crypto.randomUUID(),
           trainingWeek,
           day,
           trial: !!$("#trial")?.checked,
@@ -349,6 +350,7 @@ function trainingHistory() {
           delete x.rep;
         }
         d.session = {
+          id: crypto.randomUUID(),
           day: h.day,
           trainingWeek: applyWeek(items),
           items,
@@ -527,7 +529,10 @@ document.oninput = (e) => {
       $("#draftDelta").innerHTML = delta(kg, before?.kg);
     }
     x[id] = id === "kg" ? +e.target.value : e.target.value;
-    save();
+    save().catch(() => {
+      $("#status").textContent =
+        "Salvataggio locale non riuscito · esporta backup";
+    });
   }
 };
 function archive(k, showActive = true) {
@@ -1266,7 +1271,10 @@ async function hash(text) {
   ).join("");
 }
 async function backup() {
-  const data = JSON.stringify(d),
+  return exportData(d);
+}
+async function exportData(source) {
+  const data = JSON.stringify(source),
     a = document.createElement("a");
   a.href = URL.createObjectURL(
     new Blob([JSON.stringify({ version: 1, data, hash: await hash(data) })]),
@@ -1277,13 +1285,20 @@ async function backup() {
 }
 function accountPanel() {
   if (cloud.conflict)
-    return `<section><h2>Modifiche su due dispositivi</h2>Esporta prima il backup di questo dispositivo. Il ripristino dal server sostituirà le modifiche locali e conserverà una copia preventiva.${btn("Esporta backup locale", backup)}${btn(
-      "Carica versione del server",
-      async () => {
-        if (confirm("Usare la versione del server?"))
-          await cloud.reloadServer();
-      },
-    )}</section>`;
+    return `<section><h2>Modifiche incompatibili</h2>Esporta le copie prima di scegliere. Caricando la versione del server sostituirai i dati locali. Una copia preventiva resterà su questo dispositivo.${btn("Esporta backup locale", backup)}${cloud.alternatives.map((copy, i) => btn("Esporta altra copia " + (i + 1), () => exportData(copy))).join("")}${
+      cloud.alternatives.length
+        ? btn("Mantieni copia locale", async () => {
+            if (
+              confirm(
+                "Conservare questa copia al posto delle altre finestre? Il confronto con Firebase resta attivo.",
+              )
+            )
+              await cloud.keepLocalBranch();
+          })
+        : ""
+    }${btn("Carica versione del server", async () => {
+      if (confirm("Usare la versione del server?")) await cloud.reloadServer();
+    })}</section>`;
   return `<section><h2>Account Fitness Room</h2>Sincronizzazione dei dati attiva. I PDF restano sul dispositivo.${
     cloud.empty
       ? btn("Copia dati locali nel mio account", async () => {
@@ -1352,7 +1367,17 @@ function more() {
     },
   )}<small>Opzionale. Una copia al primo salvataggio del giorno, ultime tre giornate. La cancellazione del browser elimina anche le copie.</small></p><p>${btn("Esporta backup", backup)}</p><label>Ripristina copia personale<input type=file id="restore" accept=".backup"></label></section>`;
 }
+let editing = false;
+document.addEventListener("input", ({ target }) => {
+  // Unsaved forms (check, recipe, import, etc.) must survive a remote snapshot.
+  if (
+    target.matches("input,textarea,select") &&
+    !target.matches("#kg,#memo,#rep,#trial,[data-key],#file,#bundle,#messageEditor input")
+  )
+    editing = true;
+});
 function render() {
+  editing = false;
   actions = [];
   $("main").innerHTML =
     (page ? `<h1>${pages[page] || "Importazione"}</h1>` : "") +
@@ -1382,8 +1407,8 @@ function render() {
     };
   verifyDraft();
   tick();
-  if ($("canvas")) {
-    const canvas = $("canvas");
+  if ($("main canvas")) {
+    const canvas = $("main canvas");
     doc.getPage(preview).then((p) => {
       const viewport = p.getViewport({ scale: 1.3 });
       canvas.width = viewport.width;
@@ -1513,6 +1538,42 @@ if (!cloud)
     ($("#status").textContent =
       "Solo locale · " + (navigator.onLine ? "Online" : "Offline"));
 render();
+cloud?.subscribe((updated, changed) => {
+  if (
+    busy ||
+    editing ||
+    page >= 5 ||
+    $("dialog[open],input:focus,textarea:focus,select:focus")
+  )
+    return false;
+  if (changed) {
+    const same =
+      d.session &&
+      d.session.start === updated.session?.start &&
+      d.session.id === updated.session?.id;
+    const trial = $("#trial")?.checked;
+    if (justFinished)
+      justFinished = updated.history.find(
+        (h) => h.start === justFinished.start,
+      );
+    d = updated;
+    if (
+      !same ||
+      (d.session &&
+        logs(d.session, focus).length >= d.session.items[focus]?.count)
+    )
+      focus = d.session?.focus ?? 0;
+    if (
+      page === 2 &&
+      ((foodView === "guide" && !groups()[d.step]) ||
+        (!d.menu.length && foodView === "menu"))
+    )
+      openFood("home");
+    render();
+    if (trial && $("#trial")) $("#trial").checked = true;
+  } else if (page === 4) render();
+  return true;
+});
 
 function manual() {
   const labels = formats[kind].split(" | ");
@@ -1947,7 +2008,7 @@ if (automaticScreen) {
       if (!automaticScreen || !event.isTrusted || !event.detail) return;
       if (
         event.target.closest(
-          "dialog, [data-reader], #restAlert, a, input, select, textarea, label, [contenteditable]",
+          "dialog, [data-reader], #restAlert, #restCustomize, #restNotice, a, input, select, textarea, label, [contenteditable]",
         )
       )
         return;

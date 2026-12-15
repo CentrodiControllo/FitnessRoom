@@ -11,7 +11,7 @@ import {
   onSnapshot,
   runTransaction,
 } from "firebase/firestore";
-import { get, set } from "idb-keyval";
+import { get, set, update } from "idb-keyval";
 function returnLocal() {
   localStorage.removeItem("fitness-account-mode");
   location.reload();
@@ -80,10 +80,7 @@ export async function connect(config) {
 
 import { getDocFromServer } from "firebase/firestore";
 async function encode(data) {
-  const json = JSON.stringify({
-    ...data,
-    plans: data.plans.map((list) => list.map((p) => ({ ...p, pdf: "" }))),
-  });
+  const json = JSON.stringify(shared(data));
   if (!globalThis.CompressionStream) return json;
   const bytes = new Uint8Array(
     await new Response(
@@ -95,161 +92,396 @@ async function encode(data) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return "gz:" + btoa(binary);
 }
-async function decode(body, local) {
+async function decode(body) {
   if (body.startsWith("gz:")) {
     const bytes = Uint8Array.from(atob(body.slice(3)), (c) => c.charCodeAt(0));
     body = await new Response(
       new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
     ).text();
   }
-  const data = JSON.parse(body);
-  data.plans.forEach((list, k) =>
-    list.forEach((p) => {
-      p.pdf = local?.plans[k].find((old) => old.id === p.id)?.pdf || "";
-    }),
-  );
+  return shared(validated(JSON.parse(body)));
+}
+
+import {
+  fresh,
+  shared,
+  localize,
+  equal,
+  reconcile,
+  Ambiguous,
+} from "./reconciliation.js";
+
+const token = () => crypto.randomUUID();
+function validated(data) {
+  if (
+    !data ||
+    !Array.isArray(data.plans) ||
+    data.plans.length !== 2 ||
+    !data.plans.every(Array.isArray) ||
+    !["history", "checks", "menu"].every((k) => Array.isArray(data[k]))
+  )
+    throw Error("Archivio non valido");
   return data;
+}
+function queueChange(r, data) {
+  const previous = shared(r.data);
+  const result = { ...r, data };
+  if (equal(previous, shared(data))) return result; // Local PDF change only.
+  if (!r.pending) result.base = previous;
+  result.pending = token();
+  return result;
+}
+function accept(r, server, incoming) {
+  if (!server || server.rev <= r.rev || server.rev < (r.conflict || 0))
+    return r; // late listener or transaction echo
+  const clean = { rev: server.rev, data: localize(incoming, r.data) };
+  if (r.alternatives) clean.alternatives = r.alternatives;
+  if (!r.pending || r.pending === server.id || equal(shared(r.data), incoming))
+    return clean;
+  if (r.sent === server.id) {
+    // A newer keystroke was saved while this write was on the wire.
+    return { ...clean, data: r.data, base: incoming, pending: r.pending };
+  }
+  try {
+    const merged = reconcile(r.base, shared(r.data), incoming);
+    return queueChange(clean, localize(merged, r.data));
+  } catch (e) {
+    if (!(e instanceof Ambiguous)) throw e;
+    return { ...r, conflict: server.rev };
+  }
 }
 
 export async function startSync(db, uid, exit) {
   const key = "fitness-user-" + uid,
     ref = doc(db, "users", uid);
-  const status = (s) => (document.querySelector("#status").textContent = s);
-  let record = await get(key);
+  // Preserve a device-local copy before upgrading the old record format.
+  const existing = await get(key);
+  if (existing?.data && !existing.schema)
+    await update(key + "-before-sync-v2", (old) => old ?? existing);
+  let record = existing;
   if (!record) {
     const first = (await getDocFromServer(ref)).data();
-    record = first
+    const initial = first
       ? { rev: first.rev, data: await decode(first.body) }
       : { rev: 0 };
-    await set(key, record);
+    if (initial.data)
+      await update(key + "-before-sync-v2", (old) => old ?? initial);
+    await update(key, (old) => (record = old ?? { ...initial, schema: 2 }));
   }
-  let sending = false,
-    conflict = false,
-    closed = false,
+  let closed = false,
+    sending = false,
+    again = false,
+    confirmed = false,
+    queue = Promise.resolve();
+  let subscription,
+    delivery,
     timer,
-    deferred;
-  const warn = () => {
-    conflict = true;
-    status("Conflitto · apri Altro");
-  };
-  const offline = () =>
-    status(record.pending ? "Offline · in attesa" : "Offline");
-  const ok = () =>
-    status(navigator.onLine ? "Sincronizzato · PDF locali" : "Offline");
+    unlisten,
+    retry,
+    problem = "",
+    saving = 0;
+  let shown = structuredClone(record.data || fresh());
+  let notified = false,
+    storageFailure = false;
+  const bus =
+    typeof BroadcastChannel === "function"
+      ? new BroadcastChannel(key + "-sync")
+      : null;
+  const blocked = () => !!(record.conflict || record.alternatives?.length);
+  function status() {
+    const value = storageFailure
+      ? "Salvataggio locale non riuscito · esporta backup"
+      : blocked()
+        ? "Conflitto · apri Altro"
+        : !navigator.onLine
+          ? record.pending
+            ? "Offline · in attesa"
+            : "Offline"
+          : problem ||
+            (record.pending
+              ? "In attesa"
+              : confirmed
+                ? "Sincronizzato · PDF locali"
+                : "Connessione…");
+    const node = document.querySelector("#status");
+    if (node.textContent !== value) node.textContent = value;
+  }
+  function deliver() {
+    clearTimeout(delivery);
+    if (closed || storageFailure || !subscription) return;
+    const data = record.data || fresh();
+    const changed = !equal(shown, data);
+    if (!changed && notified === blocked()) return;
+    if (saving || !subscription(structuredClone(data), changed)) {
+      delivery = setTimeout(deliver, 450);
+      return;
+    }
+    shown = structuredClone(data);
+    notified = blocked();
+  }
+  function notify() {
+    status();
+    clearTimeout(delivery);
+    delivery = setTimeout(deliver, 0);
+  }
+  function serial(fn) {
+    const work = queue.then(fn);
+    queue = work.catch(() => {});
+    return work;
+  }
+  // Read, merge and persist in a single IndexedDB transaction across tabs.
+  function mutate(fn) {
+    return serial(async () => {
+      let next,
+        changed = false;
+      await update(key, (old) => {
+        if (!old) throw Error("Archivio locale assente");
+        next = fn(old);
+        changed = next !== old;
+        if (changed) next.schema = 2;
+        return next;
+      });
+      record = next;
+      if (changed && !closed) bus?.postMessage("refresh");
+      notify();
+    });
+  }
+  function refresh() {
+    return serial(async () => {
+      const latest = await get(key);
+      if (latest) record = latest;
+      notify();
+    });
+  }
+  function schedule(delay = 400) {
+    clearTimeout(timer);
+    if (!closed && navigator.onLine) timer = setTimeout(flush, delay);
+  }
+  function failed(e) {
+    problem =
+      e.code === "permission-denied"
+        ? "Accesso negato · copia locale"
+        : "Errore · modifiche locali in attesa";
+    status();
+  }
+  async function receive(server) {
+    if (closed) return;
+    if (!server) {
+      if (record.rev > 0) {
+        problem = "Archivio remoto assente · copia locale";
+        status();
+        return;
+      }
+    } else {
+      if (!Number.isSafeInteger(server.rev) || server.rev < 1)
+        throw Error("Revisione non valida");
+      if (server.rev > record.rev) {
+        const incoming = await decode(server.body);
+        await mutate((r) => accept(r, server, incoming));
+      } else if (server.rev < record.rev) return;
+    }
+    confirmed = true;
+    problem = "";
+    notify();
+    if (record.pending && !blocked()) schedule();
+  }
+  async function send() {
+    await refresh();
+    if (closed || !record.pending || record.alternatives || !navigator.onLine)
+      return;
+    if (record.conflict) {
+      // Recheck after a user corrects a previously incompatible edit.
+      await receive((await getDocFromServer(ref)).data());
+      return;
+    }
+    const { rev, pending: id, data } = record;
+    const body = await encode(data);
+    if (new TextEncoder().encode(body).length >= 700000) {
+      problem = "Spazio esaurito · esporta il backup";
+      status();
+      return;
+    }
+    await mutate((r) =>
+      r.pending === id && r.sent !== id ? { ...r, sent: id } : r,
+    );
+    if (closed || record.pending !== id || record.rev !== rev || blocked())
+      return;
+    const write = { rev: rev + 1, id, body };
+    // Firestore may run this callback repeatedly. No side effects before commit.
+    const result = await runTransaction(db, async (tx) => {
+      const current = (await tx.get(ref)).data();
+      if (current?.id === id || (current?.rev ?? 0) !== rev) return current;
+      tx.set(ref, write);
+      return write;
+    });
+    if ((result?.rev ?? 0) < rev) {
+      problem = "Revisione remota precedente · copia locale";
+      status();
+      return;
+    }
+    await receive(result);
+  }
   async function flush() {
-    if (closed || sending || conflict || !record.pending) return;
-    if (!navigator.onLine) return offline();
+    if (closed || !navigator.onLine) return;
+    if (sending) {
+      again = true;
+      return;
+    }
     sending = true;
     try {
-      while (record.pending && !closed) {
-        const { pending: id, rev, data } = record;
-        const body = await encode(data);
-        if (new TextEncoder().encode(body).length >= 700000) {
-          status("Spazio esaurito · esporta il backup");
-          return;
-        }
-        await runTransaction(db, async (tx) => {
-          const server = (await tx.get(ref)).data();
-          if (server?.id === id) return;
-          if ((server?.rev ?? 0) !== rev) {
-            warn();
-            throw Error("Conflitto");
-          }
-          tx.set(ref, { body, rev: rev + 1, id });
-        });
-        record.rev = rev + 1;
-        if (record.pending === id) delete record.pending;
-        await set(key, record);
-      }
-      ok();
-    } catch (error) {
-      if (!conflict)
-        status(
-          error.code === "permission-denied"
-            ? "Accesso negato · copia locale"
-            : "Errore · modifiche in attesa",
-        );
+      if (navigator.locks) await navigator.locks.request(key + "-writer", send);
+      else await send();
+    } catch (e) {
+      failed(e);
     } finally {
       sending = false;
-      if (deferred) {
-        const latest = deferred;
-        deferred = null;
-        remote(latest);
+      if (again) {
+        again = false;
+        schedule();
       }
     }
   }
-  async function remote(snap) {
-    if (
-      closed ||
-      conflict ||
-      snap.metadata.hasPendingWrites ||
-      snap.metadata.fromCache
-    )
-      return;
-    if (sending) {
-      deferred = snap;
-      return;
-    }
-    const server = snap.data();
-    if ((server?.rev ?? 0) === record.rev) {
-      if (record.pending) flush();
-      else ok();
-      return;
-    }
-    if (server?.id && record.pending === server.id) return flush();
-    if (record.pending || !server || server.rev < record.rev) return warn();
-    try {
-      const data = await decode(server.body, record.data);
-      if (record.pending || sending) return warn();
-      if (server.rev <= record.rev) return;
-      if (document.querySelector("input:focus,textarea:focus,#draft,#confirm0"))
-        return warn();
-      closed = true;
-      await set(key, { rev: server.rev, data });
-      location.reload();
-    } catch {
-      closed = false;
-      status("Errore di lettura · copia locale conservata");
-    }
+  function listen() {
+    if (closed || unlisten) return;
+    unlisten = onSnapshot(
+      ref,
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.metadata.hasPendingWrites || snap.metadata.fromCache) return;
+        receive(snap.data()).catch(failed);
+      },
+      (e) => {
+        unlisten = null;
+        failed(e);
+        clearTimeout(retry);
+        retry = setTimeout(listen, 30000);
+      },
+    );
   }
-  status(navigator.onLine ? "Connessione…" : "Offline");
-  const stop = onSnapshot(ref, { includeMetadataChanges: true }, remote, () =>
-    status("Accesso negato · verifica le regole"),
-  );
-  window.addEventListener("offline", offline);
-  window.addEventListener("online", flush);
-  setInterval(flush, 30000);
+  function resume() {
+    if (closed) return;
+    listen();
+    refresh()
+      .then(() => {
+        if (record.pending && !blocked()) schedule(0);
+      })
+      .catch(failed);
+  }
+  if (bus)
+    bus.onmessage = () => {
+      // Don't bypass the debounce for each keystroke from another tab.
+      refresh()
+        .then(() => {
+          if (record.pending && !blocked() && !sending) schedule();
+        })
+        .catch(failed);
+    };
+  window.addEventListener("online", resume);
+  window.addEventListener("offline", () => {
+    confirmed = false;
+    status();
+  });
+  window.addEventListener("pageshow", resume);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") resume();
+    else if (record.pending) schedule(0);
+  });
+  const poll = setInterval(resume, 15000);
+  status();
+  listen();
+  if (record.pending) schedule();
   return {
     key,
-    initial: record.data,
+    initial: structuredClone(shown),
+    subscribe(fn) {
+      subscription = fn;
+      notify();
+    },
     get empty() {
       return record.rev === 0 && !record.pending;
     },
     get conflict() {
-      return conflict;
+      return blocked();
+    },
+    get alternatives() {
+      return record.alternatives || [];
+    },
+    async keepLocalBranch() {
+      // Resolve only the competing browser copies. Firestore still needs a
+      // normal transaction against the original ancestor before any upload.
+      const before = record;
+      await set(key + "-resolution-" + token(), before);
+      await mutate((r) => {
+        if (
+          r.rev !== before.rev ||
+          r.pending !== before.pending ||
+          !equal(r.alternatives, before.alternatives)
+        )
+          throw Error("Dati cambiati, riprova.");
+        const { alternatives, ...rest } = r;
+        return rest;
+      });
+      schedule(0);
     },
     async reloadServer() {
       const server = (await getDocFromServer(ref)).data();
       if (!server) throw Error("Copia remota assente");
-      const data = await decode(server.body, record.data);
-      await set(key + "-precedente", record.data);
+      const incoming = await decode(server.body);
+      const before = record;
+      await set(key + "-precedente", before.data);
+      await set(key + "-resolution-" + token(), before);
+      await mutate((r) => {
+        if (
+          r.rev !== before.rev ||
+          r.pending !== before.pending ||
+          server.rev < r.rev ||
+          !equal(r.alternatives, before.alternatives) ||
+          !equal(r.data, before.data)
+        )
+          throw Error("Dati cambiati, riprova.");
+        return { rev: server.rev, data: localize(incoming, r.data) };
+      });
       closed = true;
-      await set(key, { rev: server.rev, data });
       location.reload();
     },
     async save(data) {
-      if (closed || JSON.stringify(record.data) === JSON.stringify(data))
-        return;
-      record.data = structuredClone(data);
-      record.pending = crypto.randomUUID();
-      await set(key, record);
-      if (conflict) return warn();
-      if (!navigator.onLine) return offline();
-      status("In attesa");
-      clearTimeout(timer);
-      timer = setTimeout(flush, 600);
+      if (closed) return;
+      const snapshot = structuredClone(data);
+      if (!storageFailure && equal(snapshot, shown)) return;
+      const base = shown;
+      shown = snapshot;
+      saving++;
+      try {
+        await mutate((r) => {
+          if (equal(r.data, base) || (!r.data && equal(base, fresh())))
+            return queueChange(r, snapshot);
+          let merged;
+          try {
+            merged = reconcile(shared(base), shared(snapshot), shared(r.data));
+          } catch (e) {
+            if (!(e instanceof Ambiguous)) throw e;
+            // A second tab made a genuinely incompatible edit. Retain both.
+            return {
+              ...queueChange(r, snapshot),
+              alternatives: [...(r.alternatives || []), r.data],
+            };
+          }
+          return queueChange(r, localize(merged, snapshot, r.data));
+        });
+        storageFailure = false;
+        status();
+        if (record.pending && !record.alternatives) schedule();
+      } catch (e) {
+        if (shown === snapshot) shown = base;
+        storageFailure = true;
+        status();
+        throw e;
+      } finally {
+        saving--;
+      }
     },
     async logout() {
+      await queue;
       if (
         record.pending &&
         !confirm(
@@ -258,7 +490,9 @@ export async function startSync(db, uid, exit) {
       )
         throw Error("Uscita annullata");
       closed = true;
-      stop();
+      unlisten?.();
+      bus?.close();
+      clearInterval(poll);
       await exit();
     },
   };

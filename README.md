@@ -14,7 +14,29 @@ Con Node 24 eseguire `npm ci`, `npm run build` e `npm run preview`. Aprire http:
 
 In Altro scegli Accedi con Firebase. Al primo accesso con archivio vuoto, puoi scegliere Copia dati locali nel mio account in Altro oppure importare i piani da un file .fitness. Attendi Sincronizzato prima di cambiare dispositivo. La modalità locale resta indipendente. L'accesso offline richiede un primo accesso online sullo stesso browser. Il logout conserva la copia locale dell'account sul dispositivo personale.
 
-In caso di conflitto esporta la copia locale prima di scegliere Carica versione del server. I dati non vengono uniti automaticamente. La sincronizzazione usa un documento per account, con limite applicativo di 700.000 byte sul campo body dopo codifica. Non sostituisce un backup. Il file firestore.rules è un modello generico, per un'installazione personale limita anche l'UID nelle regole della console. Non pubblicare identificativi personali.
+Dopo l’accesso, ogni salvataggio passa prima da IndexedDB. Senza rete puoi continuare sullo stesso browser. Al ritorno online il client riprova e riceve gli aggiornamenti di Firestore. Se chiudi tutte le finestre prima dell’invio, la coda riparte alla successiva apertura. I campi in compilazione e le importazioni non provocano un ricaricamento della pagina. Un aggiornamento visivo può attendere l’uscita dal campo o il completamento del modulo.
+
+La copia condivisa contiene solo dati strutturati. I PDF restano in locale e vengono riassociati tramite il tipo di piano e il suo ID. Non cancellare i dati del sito. La sincronizzazione non sostituisce un backup. Al primo avvio della nuova versione viene conservata una copia preventiva del record disponibile in IndexedDB con suffisso `-before-sync-v2`. Per una copia portabile usa **Altro → Esporta backup**.
+
+### Conflitti e più finestre
+
+L’app confronta l’ultima base comune con le due modifiche. Unisce modifiche indipendenti e confronta le serie per sessione, esercizio e posizione. Una stessa serie con gli stessi valori viene contata una volta, anche con orari di salvataggio diversi. In caso di valori incompatibili, menu alternativi inconciliabili o vecchie copie senza base affidabile, **Conflitto · apri Altro** protegge le versioni. Esporta le copie prima di decidere. **Carica versione del server** sostituisce i dati locali dopo conferma e backup preventivo. Se due finestre locali si sono sovrapposte, **Mantieni copia locale** conserva la copia corrente e riprende il confronto con Firebase.
+
+Il sito autonomo e l’iframe di ControlRoom possono condividere IndexedDB se usano lo stesso profilo e la stessa origine. Le modifiche locali usano transazioni atomiche. BroadcastChannel avvisa le altre finestre, Web Locks coordina gli invii dove disponibile e Firestore verifica sempre la revisione in transazione. Profili separati si coordinano tramite Firestore. In modalità Solo locale l’archivio rimane separato dall’account.
+
+Il documento per account ha un limite applicativo di 700.000 byte sul campo body dopo codifica. Le regole Firestore esistenti non cambiano. Il file firestore.rules è un modello generico, per un’installazione personale limita anche l’UID nelle regole della console. Non pubblicare identificativi personali.
+
+### Collaudo isolato
+
+Esegui `node --test tests/*.test.js`. Per i test di sincronizzazione usa tre terminali dalla radice del progetto con Java, Node, Chromium e Playwright Python. Scarica il JAR ufficiale dell’emulatore Firestore e sostituisci il percorso nel primo comando.
+
+```sh
+java -jar /percorso/cloud-firestore-emulator-v1.19.8.jar --host 127.0.0.1 --port 8897 --rules firestore.rules --project_id demo-fitness
+bash tests/sync/serve.sh
+python tests/sync/emulator.py
+```
+
+Il secondo comando compila una copia temporanea con credenziali fittizie, un progetto demo e un iframe locale. Per provare la pagina reale in copia imposta CONTROLROOM_HTML al percorso assoluto del suo HTML salvato localmente. Usa solo la build normale di `npm run build` per pubblicare.
 
 ## Piani privati
 
@@ -51,3 +73,5 @@ Nella sessione, Prima mostra i kg dell’ultima seduta completata con lo stesso 
 ## Avviso di recupero
 
 Durante la sessione seleziona Attiva avviso recupero e consenti le notifiche nel browser. La preferenza resta sul dispositivo. Tocca nuovamente la campanella per disattivarla. A fine recupero l’app in primo piano emette un suono e vibra quando possibile. La notifica richiede un browser compatibile e il permesso del sito. Su iPhone e iPad usa l’app installata sulla schermata Home (iOS/iPadOS 16.4 o successivo). Tieni Fitness Room aperta. Se il sistema sospende la pagina, l’avviso può tardare o mancare. Non è una sveglia di sistema.
+
+Con la campanella attiva, premi la matita **Personalizza messaggio**. Scrivi fino a 100 caratteri, scegli **Anteprima** e poi **Salva messaggio**. Al termine del recupero il messaggio compare in Fitness Room per otto secondi. Il testo resta sul dispositivo e la notifica di sistema conserva il testo generico.

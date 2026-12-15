@@ -1,4 +1,4 @@
-import { Bell, BellOff, createElement } from "lucide";
+import { Bell, BellOff, createElement, CircleCheck, X, Pencil } from "lucide";
 
 const key = "fitness-room-rest-alerts";
 let enabled = localStorage.getItem(key) === "on";
@@ -7,6 +7,56 @@ let audio,
   armed = 0;
 const supported = () =>
   "Notification" in window && "serviceWorker" in navigator;
+const messageKey = "fitness-room-rest-message";
+const defaultMessage = "Ottimo lavoro! È il momento della prossima serie.";
+const message = () => localStorage.getItem(messageKey) || defaultMessage;
+let hideTimer;
+function dismiss() {
+  clearTimeout(hideTimer);
+  document.querySelector("#restNotice")?.remove();
+}
+function showNotice(text, preview = false) {
+  dismiss();
+  const notice = document.createElement("aside");
+  notice.id = "restNotice";
+  notice.setAttribute("role", "status");
+  notice.setAttribute("aria-live", "polite");
+  notice.innerHTML = `${createElement(CircleCheck).outerHTML}<div><b>${preview ? "Anteprima" : "Recupero terminato"}</b><p></p></div><button type="button" aria-label="Chiudi avviso">${createElement(X).outerHTML}</button>`;
+  notice.querySelector("p").textContent = text;
+  notice.querySelector("button").onclick = dismiss;
+  const parent = document.querySelector("dialog[open]") || document.body;
+  parent.append(notice);
+  if (notice.showPopover) {
+    notice.popover = "manual";
+    notice.showPopover();
+  }
+  hideTimer = setTimeout(dismiss, 8000);
+}
+function editMessage() {
+  const dialog = document.createElement("dialog");
+  dialog.id = "messageEditor";
+  dialog.setAttribute("aria-labelledby", "messageTitle");
+  dialog.innerHTML = `<form method="dialog"><h2 id="messageTitle">Avviso di fine recupero</h2>
+  <label>Messaggio personale<input maxlength="100" autocomplete="off"></label>
+  <small>Visibile per 8 secondi in Fitness Room su questo dispositivo. La notifica di sistema resta generica.</small>
+  <button type="button" id="previewRest">Anteprima</button>
+  <button type="button" id="resetRest">Testo iniziale</button>
+  <div class="row"><button value="cancel">Annulla</button><button class="primary" value="save">Salva messaggio</button></div></form>`;
+  const input = dialog.querySelector("input");
+  input.value = message();
+  const text = () => input.value.trim() || defaultMessage;
+  dialog.querySelector("#previewRest").onclick = () => showNotice(text(), true);
+  dialog.querySelector("#resetRest").onclick = () => {
+    input.value = defaultMessage;
+  };
+  dialog.onclose = () => {
+    if (dialog.returnValue === "save") localStorage.setItem(messageKey, text());
+    dialog.remove();
+    dismiss();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function unlock() {
   if (!enabled) return;
   try {
@@ -40,18 +90,23 @@ export function alertControl() {
   const hint = phone
     ? "Notifiche consentite. Il sistema può ritardarle a schermo bloccato."
     : "Avviso in app. Per le notifiche abilita il permesso del sito su un dispositivo compatibile.";
-  return `<div class="restAlert"><button type="button" id="restAlert" aria-pressed="${enabled}">${createElement(enabled ? Bell : BellOff).outerHTML} ${enabled ? "Avviso recupero attivo" : "Attiva avviso recupero"}</button>${enabled ? "<small>" + hint + "</small>" : ""}</div>`;
+  return `<div class="restAlert"><div class="restActions"><button type="button" id="restAlert" aria-pressed="${enabled}">${createElement(enabled ? Bell : BellOff).outerHTML} ${enabled ? "Avviso recupero attivo" : "Attiva avviso recupero"}</button>${enabled ? `<button id="restCustomize" type="button" title="Personalizza messaggio" aria-label="Personalizza messaggio">${createElement(Pencil).outerHTML}</button>` : ""}</div>${enabled ? "<small>" + hint + "</small>" : ""}</div>`;
 }
 function refresh() {
   const panel = document.querySelector(".restAlert");
   if (panel) panel.outerHTML = alertControl();
 }
 document.addEventListener("click", async (e) => {
+  if (e.target.closest("#restCustomize")) {
+    editMessage();
+    return;
+  }
   if (!e.target.closest("#restAlert")) {
     unlock();
     return;
   }
   enabled = !enabled;
+  if (!enabled) dismiss();
   failure = false;
   localStorage.setItem(key, enabled ? "on" : "off");
   unlock();
@@ -65,6 +120,7 @@ document.addEventListener("click", async (e) => {
   refresh();
 });
 async function alertPhone(end) {
+  showNotice(message());
   if (document.visibilityState === "visible") {
     chime();
     navigator.vibrate?.([180, 80, 180]);
@@ -90,6 +146,12 @@ async function alertPhone(end) {
 }
 export function checkRest(session) {
   const end = session?.paused == null ? session?.end : 0;
+  if (
+    (!end || end > Date.now()) &&
+    document.querySelector("#restNotice") &&
+    !document.querySelector("#messageEditor")
+  )
+    dismiss();
   if (!end) {
     armed = 0;
     return;

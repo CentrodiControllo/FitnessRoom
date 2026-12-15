@@ -37,6 +37,12 @@ with sync_playwright() as pw:
   p.wait_for_timeout(650)
  click('Attiva avviso recupero')
  assert 'Notifiche consentite' in p.inner_text('.restAlert')
+ p.click('#restCustomize')
+ p.fill('#messageEditor input','Forza, ancora una serie!')
+ click('Anteprima')
+ assert 'Forza, ancora una serie!' in p.inner_text('#restNotice')
+ click('Salva messaggio')
+ assert not p.locator('#restNotice').count()
  click('Serie completata')
  advance(10)
  click('Pausa')
@@ -48,7 +54,11 @@ with sync_playwright() as pw:
  assert not p.evaluate('alerts.length')
  advance(11)
  assert p.evaluate('alerts.length')==1
- print(p.inner_text('.restAlert'))
+ assert 'Forza, ancora una serie!' in p.inner_text('#restNotice')
+ assert 'Forza' not in p.evaluate('alerts[0].body')
+ assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+ p.click('#restNotice button')
+ assert not p.locator('#restNotice').count()
  assert p.inner_text('#timer')=='Recupero finito'
  advance(2)
  assert p.evaluate('alerts.length')==1

@@ -972,3 +972,35 @@ body:has(.pdfReader[open]) {overflow:hidden;}
 #restAlert[aria-pressed=true] {border-color:#00d8ff;color:#affaff;}
 .restAlert small {font-size:12px;}
 #timer.restDone { color:#62ffb0; font-size:16px; }
+
+.restActions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#restCustomize {display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px}
+#restCustomize svg {width:18px}
+#restNotice, #messageEditor {
+  color:#fff;
+  background:linear-gradient(130deg,#064479f7,#021632fa);
+  border:1px solid #55dfff;
+  box-shadow:0 12px 40px #0009,inset 0 1px 12px #00cfff38;
+  border-radius:20px;
+  max-width:min(94vw,440px);
+  width:94vw;
+  padding:16px;
+}
+#restNotice {
+  position:fixed;
+  inset:calc(12px + env(safe-area-inset-top)) 0 auto;
+  margin:0 auto;
+  z-index:100;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  overflow-wrap:anywhere;
+}
+#restNotice > svg {color:#58ffc0;width:28px;height:28px;flex-shrink:0}
+#restNotice b {color:#70ffd5;font-size:16px}
+#restNotice p {margin:3px 0;font-size:16px;line-height:1.35}
+#restNotice button {margin:0 0 0 auto;min-width:44px;padding:4px;}
+#messageEditor::backdrop {background:#00091dcc;backdrop-filter:blur(4px)}
+#messageEditor input {width:100%;font-size:16px}
+#messageEditor button {font-size:14px}
+#messageEditor small {margin-bottom:10px}
