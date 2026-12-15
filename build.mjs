@@ -43,7 +43,8 @@ const assets = readdirSync("dist", { recursive: true, withFileTypes: true })
 writeFileSync(
   "dist/sw.js",
   `const key='fitness-${Date.now()}'
-self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(['./',...${JSON.stringify(assets)}])))
+self.onmessage=e=>{if(e.data==="activate-fitness")e.waitUntil(self.skipWaiting())}
+self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(['./',...${JSON.stringify(assets)}].map(path=>new Request(new URL(path,self.registration.scope),{cache:"reload"})))))
 self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('fitness-')&&k!==key).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))
 self.onfetch=e=>{if(e.request.url.startsWith(self.registration.scope))e.respondWith(caches.open(key).then(async c=>await c.match(e.request,{ignoreVary:true})||fetch(e.request)))}
 `,

@@ -1,6 +1,21 @@
 import { get, set } from "idb-keyval";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-if (import.meta.env.PROD) navigator.serviceWorker?.register("./sw.js");
+if (import.meta.env.PROD && navigator.serviceWorker) {
+  navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}).then(reg=>{
+    function offer(){
+      if(!reg.waiting||!navigator.serviceWorker.controller||document.querySelector("#upgrade"))return
+      const link=document.createElement("a")
+      link.id="upgrade"
+      link.href="./aggiorna.html"
+      link.textContent="Aggiornamento disponibile · apri la nuova versione"
+      document.querySelector("header").after(link)
+    }
+    function watch(){reg.installing?.addEventListener("statechange",()=>setTimeout(offer,0))}
+    reg.addEventListener("updatefound",watch)
+    watch()
+    offer()
+  }).catch(()=>{})
+}
 const $ = (s) => document.querySelector(s),
   esc = (s) =>
     String(s ?? "")
@@ -656,7 +671,7 @@ function more() {
     )
     .join(
       "",
-    )}</section><section><h2>Archivio locale</h2>I PDF rimangono nel browser su questo dispositivo. Usa soltanto dispositivi personali. ${cloud ? btn("Esci", () => cloud.logout()) + " Archivio persistente per dispositivo personale." : "Nessun accesso protetto o sincronizzazione."} Conserva le copie in uno spazio privato, il file non è cifrato.<p>${btn(d.auto ? "Disattiva copie locali" : "Attiva copie locali", () => (d.auto = !d.auto))}${btn(
+    )}</section><section><h2>Archivio locale</h2><p><a href="./aggiorna.html">Aggiorna Fitness Room</a></p>I PDF rimangono nel browser su questo dispositivo. Usa soltanto dispositivi personali. ${cloud ? btn("Esci", () => cloud.logout()) + " Archivio persistente per dispositivo personale." : "Nessun accesso protetto o sincronizzazione."} Conserva le copie in uno spazio privato, il file non è cifrato.<p>${btn(d.auto ? "Disattiva copie locali" : "Attiva copie locali", () => (d.auto = !d.auto))}${btn(
     "Recupera copia locale",
     async () => {
       const copies = (await get(db + "-snapshots")) || [];
