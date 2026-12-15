@@ -8,6 +8,8 @@ let audio,
 const supported = () =>
   "Notification" in window && "serviceWorker" in navigator;
 const messageKey = "fitness-room-rest-message";
+const phoneTextKey = "fitness-room-rest-phone-text";
+const includeText = () => localStorage.getItem(phoneTextKey) === "on";
 const defaultMessage = "Ottimo lavoro! È il momento della prossima serie.";
 const message = () => localStorage.getItem(messageKey) || defaultMessage;
 let hideTimer;
@@ -38,19 +40,26 @@ function editMessage() {
   dialog.setAttribute("aria-labelledby", "messageTitle");
   dialog.innerHTML = `<form method="dialog"><h2 id="messageTitle">Avviso di fine recupero</h2>
   <label>Messaggio personale<input maxlength="100" autocomplete="off"></label>
-  <small>Visibile per 8 secondi in Fitness Room su questo dispositivo. La notifica di sistema resta generica.</small>
+  <small>In Fitness Room il messaggio rimane visibile per 8 secondi.</small>
+  <label class="phoneChoice"><input id="phoneText" type="checkbox">Mostra il messaggio anche nelle notifiche del telefono</label>
+  <small>Il testo potrebbe comparire sulla schermata di blocco. Se disattivi questa opzione, la notifica resta generica.</small>
   <button type="button" id="previewRest">Anteprima</button>
   <button type="button" id="resetRest">Testo iniziale</button>
   <div class="row"><button value="cancel">Annulla</button><button class="primary" value="save">Salva messaggio</button></div></form>`;
   const input = dialog.querySelector("input");
   input.value = message();
+  const phoneText = dialog.querySelector("#phoneText");
+  phoneText.checked = includeText();
   const text = () => input.value.trim() || defaultMessage;
   dialog.querySelector("#previewRest").onclick = () => showNotice(text(), true);
   dialog.querySelector("#resetRest").onclick = () => {
     input.value = defaultMessage;
   };
   dialog.onclose = () => {
-    if (dialog.returnValue === "save") localStorage.setItem(messageKey, text());
+    if (dialog.returnValue === "save") {
+      localStorage.setItem(phoneTextKey, phoneText.checked ? "on" : "off");
+      localStorage.setItem(messageKey, text());
+    }
     dialog.remove();
     dismiss();
   };
@@ -120,8 +129,8 @@ document.addEventListener("click", async (e) => {
   refresh();
 });
 async function alertPhone(end) {
-  showNotice(message());
   if (document.visibilityState === "visible") {
+    showNotice(message());
     chime();
     navigator.vibrate?.([180, 80, 180]);
   }
@@ -130,15 +139,21 @@ async function alertPhone(end) {
     const registration = await navigator.serviceWorker.getRegistration();
     if (!enabled || armed || Date.now() - end > 60000) return;
     if (!registration?.active) throw Error();
-    await registration.showNotification("Fitness Room", {
-      body: "Recupero terminato. Puoi iniziare la prossima serie.",
-      tag: "fitness-room-rest",
-      renotify: document.visibilityState !== "visible",
-      icon: new URL("./weights-192.png", document.baseURI).href,
-      timestamp: end,
-      silent:
-        document.visibilityState === "visible" && audio?.state === "running",
-    });
+    const personal = includeText();
+    await registration.showNotification(
+      personal ? "Fitness Room · Recupero terminato" : "Fitness Room",
+      {
+        body: personal
+          ? message()
+          : "Recupero terminato. Puoi iniziare la prossima serie.",
+        tag: "fitness-room-rest",
+        renotify: document.visibilityState !== "visible",
+        icon: new URL("./weights-192.png", document.baseURI).href,
+        timestamp: end,
+        silent:
+          document.visibilityState === "visible" && audio?.state === "running",
+      },
+    );
   } catch {
     failure = true;
     refresh();

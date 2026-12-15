@@ -1001,6 +1001,8 @@ body:has(.pdfReader[open]) {overflow:hidden;}
 #restNotice p {margin:3px 0;font-size:16px;line-height:1.35}
 #restNotice button {margin:0 0 0 auto;min-width:44px;padding:4px;}
 #messageEditor::backdrop {background:#00091dcc;backdrop-filter:blur(4px)}
-#messageEditor input {width:100%;font-size:16px}
+#messageEditor input:not([type=checkbox]) {width:100%;font-size:16px}
+#messageEditor .phoneChoice {display:flex;align-items:center;gap:10px;color:#fff;margin:14px 0 6px;}
+#phoneText {flex-shrink:0;accent-color:#00bfff}
 #messageEditor button {font-size:14px}
 #messageEditor small {margin-bottom:10px}

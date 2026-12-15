@@ -76,3 +76,29 @@ with sync_playwright() as pw:
  advance(16)
  assert p.evaluate('alerts.length')==2
  print('OK')
+ click('Attiva avviso recupero')
+ p.click('#restCustomize')
+ assert not p.is_checked('#phoneText')
+ p.check('#phoneText')
+ click('Salva messaggio')
+ p.click('#restCustomize')
+ assert p.is_checked('#phoneText')
+ click('Annulla')
+ click('+15 s')
+ p.evaluate("""()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});
+ document.dispatchEvent(new Event('visibilitychange'));}""")
+ advance(16)
+ assert p.evaluate('alerts.length')==3
+ assert p.evaluate('alerts[2].body')=='Forza, ancora una serie!'
+ assert p.evaluate('alerts[2].renotify && !alerts[2].silent')
+ assert not p.locator('#restNotice').count()
+ p.evaluate("""()=>{delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'))}""")
+ advance(2)
+ assert p.evaluate('alerts.length')==3
+ p.click('#restCustomize')
+ p.uncheck('#phoneText')
+ click('Salva messaggio')
+ click('+15 s')
+ advance(16)
+ assert 'Forza' not in p.evaluate('alerts[3].body')
+ print('Background OK')
