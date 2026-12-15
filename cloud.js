@@ -12,21 +12,29 @@ import {
   runTransaction,
 } from "firebase/firestore";
 import { get, set } from "idb-keyval";
+function returnLocal(){
+  localStorage.removeItem("fitness-account-mode");
+  location.reload();
+}
 export async function connect(config) {
+  const main=document.querySelector("main");
+  main.innerHTML='<section><p>Verifica account…</p><button>Torna ai dati locali</button></section>';
+  main.querySelector("button").onclick=returnLocal;
   const app = initializeApp(config),
     auth = getAuth(app);
   await auth.authStateReady();
   if (!auth.currentUser) {
     document.querySelector("main").innerHTML =
-      '<section><h1>Accesso personale</h1><form><input type=email placeholder="Email" required><input type=password placeholder="Password" required><button>Accedi</button><button type=button>Recupera password</button></form></section>';
+      '<section><h1>Accesso personale</h1><form><input type=email placeholder="Email" required><input type=password placeholder="Password" required><button>Accedi</button><button type=button>Recupera password</button></form><button id="local">Torna ai dati locali</button></section>';
+    document.querySelector("#local").onclick=returnLocal;
     const form = document.querySelector("form");
     form.onsubmit = async (e) => {
       e.preventDefault();
       try {
         await signInWithEmailAndPassword(auth, form[0].value, form[1].value);
         location.reload();
-      } catch {
-        alert("Accesso non riuscito");
+      } catch (error) {
+        alert(["auth/configuration-not-found","auth/operation-not-allowed"].includes(error.code)?"Accesso email non ancora abilitato su Firebase.":"Accesso non riuscito. Controlla email, password e connessione.");
       }
     };
     form[3].onclick = async () => {
@@ -38,6 +46,11 @@ export async function connect(config) {
       }
     };
     return new Promise(() => {});
+  }
+  if(import.meta.env.VITE_ENABLE_SYNC!=="true"){
+    main.innerHTML='<section><h1>Accesso effettuato</h1><p>Sincronizzazione in attesa della verifica delle regole di sicurezza. Nessun dato trasferito dall’archivio locale.</p><button>Esci e torna ai dati locali</button></section>';
+    main.querySelector("button").onclick=async()=>{await signOut(auth);returnLocal()};
+    return new Promise(()=>{});
   }
   const uid = auth.currentUser.uid,
     key = "fitness-user-" + uid,

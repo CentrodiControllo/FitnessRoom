@@ -19,9 +19,10 @@ let page = 0,
   preview = 1,
   source = [],
   busy = false;
-const config = import.meta.env.VITE_FIREBASE_CONFIG;
-const cloud = config
-  ? await (await import("./cloud.js")).connect(JSON.parse(config))
+import config from "./firebase-config.js";
+const accountMode = localStorage.getItem("fitness-account-mode") === "on";
+const cloud = accountMode
+  ? await (await import("./cloud.js")).connect(config)
   : null;
 const db = cloud?.key || "fitness-room-local-v1",
   now = () => Date.now(),
@@ -596,7 +597,7 @@ async function backup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 function more() {
-  return `${planInput()}<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
+  return `${cloud?"":`<section><h2>Account Fitness Room</h2><p>L’accesso apre un archivio separato. I dati locali restano sul dispositivo.</p>${btn("Accedi con Firebase",()=>{localStorage.setItem("fitness-account-mode","on");location.reload()})}</section>`}${planInput()}<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
     "Scheda allenamento",
     "Dieta",
   ]
