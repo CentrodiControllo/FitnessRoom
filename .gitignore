@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.pdf
+.env*
+*.backup
+FITNESS_ROOM_PROGETTO.md

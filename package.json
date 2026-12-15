@@ -1,0 +1,27 @@
+{
+  "name": "fitnessroom",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "vite",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CentrodiControllo/FitnessRoom.git"
+  },
+  "keywords": [],
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/CentrodiControllo/FitnessRoom/issues"
+  },
+  "homepage": "https://github.com/CentrodiControllo/FitnessRoom#readme",
+  "dependencies": {
+    "firebase": "^12.19.0",
+    "idb-keyval": "^6.3.0",
+    "lucide": "^1.92.0",
+    "pdfjs-dist": "^5.7.284",
+    "vite": "^7.3.8"
+  }
+}
