@@ -5,9 +5,10 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={"width": 769, "height": 853})
     page.set_default_timeout(5000)
     page.goto("http://localhost:4173/")
-    page.get_by_role("button", name="Schermo intero").click()
+    assert page.locator("header button").count() == 0
+    page.locator("nav button").first.click()
     page.wait_for_function("document.fullscreenElement === document.documentElement")
-    page.get_by_role("button", name="Riduci").click()
+    page.evaluate("document.exitFullscreen()")
     page.wait_for_function("document.fullscreenElement === null")
     for width in [320, 390, 769, 1153]:
         page.set_viewport_size({"width":width, "height":850})
@@ -24,7 +25,7 @@ with sync_playwright() as pw:
     mobile.locator("nav button").nth(1).tap()
     mobile.wait_for_function("document.fullscreenElement === document.documentElement")
     assert mobile.inner_text("main h1") == "Allenamento"
-    mobile.get_by_role("button", name="Riduci").tap()
+    mobile.evaluate("document.exitFullscreen()")
     mobile.wait_for_function("document.fullscreenElement === null")
     mobile.locator("nav button").first.tap()
     mobile.wait_for_timeout(250)

@@ -890,18 +890,8 @@ main section h3 {
   align-items: center;
   gap: 6px;
 }
-#fullScreen {
-  flex-shrink: 0;
-  min-height: 44px;
-  margin: 0;
-  padding: 6px 10px;
-  border-radius: 24px;
-  font-size: 13px;
-}
-#fullScreen svg { width: 18px; margin-right: 5px; }
 @media (max-width: 860px) {
   header #status { font-size: 11px; }
-  #fullScreen { font-size: 12px; }
 }
 .weekPicker { margin: 12px 0; }
 .weekPicker summary { color:#8ceaff; cursor:pointer; padding:10px 0; }

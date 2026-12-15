@@ -1818,18 +1818,8 @@ function exercisePicker(s, i) {
    .join("")}</div>`;
 }
 
-import { Maximize, Minimize } from "lucide";
 
-const screenButton = document.getElementById("fullScreen");
 const installedFull = matchMedia("(display-mode: fullscreen)");
-function updateScreenButton() {
-  const expanded = !!document.fullscreenElement;
-  screenButton.hidden =
-    !expanded && (installedFull.matches || !document.fullscreenEnabled);
-  screenButton.innerHTML = expanded
-    ? icon(Minimize) + "Riduci"
-    : icon(Maximize) + "Schermo intero";
-}
 const enterFullScreen = () =>
   document.documentElement.requestFullscreen({ navigationUI: "hide" });
 
@@ -1840,15 +1830,14 @@ async function expandOnce() {
   try {
     await enterFullScreen();
   } catch {
-    // Embedded browsers can refuse fullscreen. Keep the manual control available.
-    updateScreenButton();
+    // Embedded browsers can refuse fullscreen.
   }
 }
 
 if (automaticScreen) {
   document.addEventListener("click", (event) => {
     if (!automaticScreen || !event.isTrusted || !event.detail) return;
-    if (event.target.closest("a, input, select, textarea, label, #fullScreen, [contenteditable]")) return;
+    if (event.target.closest("a, input, select, textarea, label, [contenteditable]")) return;
     expandOnce();
   }, true);
 
@@ -1859,18 +1848,3 @@ if (automaticScreen) {
         expandOnce();
     }).catch(() => {});
 }
-
-screenButton.onclick = async () => {
-  automaticScreen = false;
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await enterFullScreen();
-  } catch {
-    alert(
-      "Questa finestra non consente il cambio di visualizzazione. Apri Fitness Room in Chrome e installa l’app dalla schermata Home.",
-    );
-  }
-};
-document.addEventListener("fullscreenchange", updateScreenButton);
-installedFull.addEventListener("change", updateScreenButton);
-updateScreenButton();
