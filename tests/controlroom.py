@@ -15,8 +15,8 @@ with sync_playwright() as pw:
         brand = page.locator("header strong").bounding_box()
         button = link.bounding_box()
         assert button["height"] >= 44 and button["x"] + button["width"] <= width
-        assert brand["x"] + brand["width"] <= button["x"], (width, brand, button)
-        assert abs(brand["y"] - button["y"]) < 20
+        assert abs(brand["x"] - button["x"]) < 1
+        assert button["y"] >= brand["y"] + brand["height"]
     link.focus()
     page.keyboard.press("Enter")
     page.wait_for_url(url)

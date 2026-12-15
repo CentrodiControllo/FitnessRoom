@@ -855,7 +855,6 @@ main section h3 {
 }
 
 .controlRoom {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -877,14 +876,17 @@ main section h3 {
 .controlRoom:focus-visible { outline: 3px solid #6beaff; outline-offset: 3px; }
 .controlRoom:active { background: #005a94dc; }
 @media (max-width: 760px) {
-  header #status { order: 1; width: 100%; }
+  header #status { width: fit-content; max-width: 62%; font-size: 11px; }
+  header { flex-direction: column; align-items: flex-start; }
   .controlRoom { padding: 0 9px; font-size: 12px; gap: 5px; }
   .controlRoom svg { width: 16px; }
   header strong { font-size: clamp(18px, 5.7vw, 29px); }
 }
 
 .displayTools {
+  width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -898,8 +900,7 @@ main section h3 {
 }
 #fullScreen svg { width: 18px; margin-right: 5px; }
 @media (max-width: 860px) {
-  .displayTools { order: 1; width: 100%; justify-content: space-between; }
-  .displayTools #status { order: 0; width: auto; font-size: 11px; }
+  header #status { font-size: 11px; }
   #fullScreen { font-size: 12px; }
 }
 .weekPicker { margin: 12px 0; }
