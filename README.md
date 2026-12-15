@@ -81,3 +81,9 @@ In Home, sotto Obiettivo settimanale, **Continua** apre il primo giorno della sc
 ## Personalizzazione della testata
 
 In Altro → Personalizzazione → Cambia immagine scegli una foto JPEG, PNG, WebP o AVIF. Regola posizione e zoom, poi salva o annulla. Ripristina immagine originale rimuove il ritaglio. Solo il JPEG quadrato compresso di 480 pixel entra nell’archivio e nei backup. Con Firebase il ritaglio viene sincronizzato. I PDF restano locali. Test in Chromium per annullamento, salvataggio, riapertura e ripristino.
+
+## Giorni della scheda e obiettivo settimanale
+
+Prima di attivare un piano, scegli **Importa scheda**. Controlla il riepilogo prima di confermare. Si possono inserire da uno a sette giorni. Il lettore riconosce le tabelle PDF compatibili con intestazioni numerate o da A a G. Per scansioni o formati diversi usa l’OCR o correggi le righe nella bozza.
+
+Dalla Home puoi scegliere i giorni presenti nella scheda attiva. Da lunedì ogni giornata completata conta una volta per l’obiettivo. Le ripetizioni restano nello storico e nelle statistiche. Continua apre il primo giorno mancante. Se cambi scheda riparte il conteggio per la scheda nuova. Le schede già attive non richiedono una nuova importazione.

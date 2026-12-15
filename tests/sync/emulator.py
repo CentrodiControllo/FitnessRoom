@@ -26,7 +26,7 @@ def nav(p,i):
  p.locator("nav button").nth(i).click()
  time.sleep(.15)
 def create(p):
- click(p,'Giorno 1')
+ click(p,'Importa scheda')
  p.fill('#draft','1|Test|4|10|60\n2|B|1|10|30\n3|C|1|10|30')
  p.check('#ok')
  click(p,'Conferma e attiva')
@@ -143,7 +143,7 @@ with sync_playwright() as pw:
  page=b.new_page()
  page.set_content('<p>1|Test|2|10|60</p><p>2|B|1|10|30</p><p>3|C|1|10|30</p>')
  pdf=page.pdf()
- click(l,'Giorno 1')
+ click(l,'Importa scheda')
  l.set_input_files('#file',dict(name='test.pdf',mimeType='application/pdf',buffer=pdf))
  l.wait_for_selector('canvas')
  l.check('#ok')

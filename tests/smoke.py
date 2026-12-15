@@ -16,7 +16,7 @@ with sync_playwright() as pw:
   p.fill('#draft',s)
   p.check('#ok')
   click('Conferma e attiva')
- click('Giorno 1')
+ click('Importa scheda')
  plan('1|Test|2|10|60\n2|B|1|10|30\n3|C|1|10|30')
  click('Giorno 1')
  click('+')

@@ -16,7 +16,7 @@ with sync_playwright() as pw:
   p.fill('#draft',s)
   p.check('#ok')
   click('Conferma e attiva')
- click('Giorno 1')
+ click('Importa scheda')
  plan('1|Test|3|12 / 10 / 8|60\n2|B|1|10|30\n3|C|3|11 / 9 / 7|60')
  p.check('#trial')
  p.click('.weekPicker summary')

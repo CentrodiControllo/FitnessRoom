@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     def click(label):
         p.get_by_text(label,exact=True).first.click()
         p.wait_for_timeout(150)
-    click('Giorno 1')
+    click('Importa scheda')
     p.fill('#draft','1|Test|1|12 / 10 / 8|60\n2|B|1|10|30\n3|C|1|10|30')
     p.check('#ok')
     click('Conferma e attiva')

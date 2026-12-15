@@ -14,7 +14,7 @@ with sync_playwright() as pw:
  def nav(i):
   p.locator('nav button').nth(i).click()
   p.wait_for_timeout(100)
- click('Giorno 1')
+ click('Importa scheda')
  p.set_input_files('#file',dict(name='test.pdf',mimeType='application/pdf',buffer=pdf))
  p.wait_for_selector('canvas')
  assert 'Squat' in p.input_value('#draft')
