@@ -36,6 +36,7 @@ let d = (cloud ? structuredClone(cloud.initial) : await get(db)) ?? {
   steps: {},
   excluded: "",
 };
+const emptyArchive = cloud && !cloud.initial ? JSON.stringify(d) : null;
 focus = d.session?.focus ?? 0;
 const active = (k) => d.plans[k].at(-1),
   btn = (label, fn, c = "") =>
@@ -46,6 +47,7 @@ const go = (n) => {
 };
 async function save() {
   if (d.session) d.session.focus = focus;
+  if (cloud?.empty && JSON.stringify(d) === emptyArchive) return;
   await (cloud ? cloud.save(d) : set(db, d));
   if (d.auto) {
     const key = db + "-snapshots",
@@ -596,8 +598,49 @@ async function backup() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
+function accountPanel() {
+  if (cloud.conflict)
+    return `<section><h2>Modifiche su due dispositivi</h2>Esporta prima il backup di questo dispositivo. Il ripristino dal server sostituirà le modifiche locali e conserverà una copia preventiva.${btn("Esporta backup locale", backup)}${btn(
+      "Carica versione del server",
+      async () => {
+        if (confirm("Usare la versione del server?"))
+          await cloud.reloadServer();
+      },
+    )}</section>`;
+  return `<section><h2>Account Fitness Room</h2>Sincronizzazione dei dati attiva. I PDF restano sul dispositivo.${
+    cloud.empty
+      ? btn("Copia dati locali nel mio account", async () => {
+          const local = await get("fitness-room-local-v1");
+          if (!local)
+            throw Error(
+              "Archivio locale vuoto. Puoi importare il file .fitness.",
+            );
+          if (!cloud.empty) throw Error("Account già inizializzato");
+          if (
+            confirm(
+              "Copiare piani, misure e storico in questo account Firebase? I PDF resteranno su questo dispositivo e l’archivio locale resterà invariato.",
+            )
+          ) {
+            d = local;
+            focus = d.session?.focus ?? 0;
+            go(0);
+          }
+        })
+      : ""
+  }</section>`;
+}
 function more() {
-  return `${cloud?"":`<section><h2>Account Fitness Room</h2><p>L’accesso apre un archivio separato. I dati locali restano sul dispositivo.</p>${btn("Accedi con Firebase",()=>{localStorage.setItem("fitness-account-mode","on");location.reload()})}</section>`}${planInput()}<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
+  return `${
+    cloud
+      ? accountPanel()
+      : `<section><h2>Account Fitness Room</h2><p>L’accesso apre un archivio separato. I dati locali restano sul dispositivo.</p>${btn(
+          "Accedi con Firebase",
+          () => {
+            localStorage.setItem("fitness-account-mode", "on");
+            location.reload();
+          },
+        )}</section>`
+  }${planInput()}<section><label>Nome sulla dashboard<input id="nickname" value="${esc(d.nickname)}"></label>${btn("Salva nome", () => (d.nickname = $("#nickname").value.trim()))}</section><section><h2>Documenti</h2><small>La prima volta scegli una scheda o una dieta. Puoi provare un esempio fittizio prima di importare il tuo PDF.</small>${[
     "Scheda allenamento",
     "Dieta",
   ]
@@ -884,11 +927,11 @@ function verifyDraft() {
 
 let incoming;
 function planInput() {
-  return `<details open><summary>Importa piani privati</summary><small>Archivio locale non cifrato, senza sincronizzazione.</small><label>File .fitness · solo su un dispositivo personale<input type=file id="bundle" accept=".fitness"></label></details>`;
+  return `<details open><summary>Importa piani privati</summary><small>${cloud ? "I piani confermati saranno sincronizzati. PDF solo locali." : "Archivio locale non cifrato, senza sincronizzazione."}</small><label>File .fitness · solo su un dispositivo personale<input type=file id="bundle" accept=".fitness"></label></details>`;
 }
 async function loadPlans(file) {
   const box = JSON.parse(await file.text());
-  if (cloud) throw Error("Usa la modalità locale per i documenti privati");
+
   if (box.version !== "plans-1" || (await hash(box.data)) !== box.hash)
     throw Error("Archivio dei piani non valido");
   const pair = JSON.parse(box.data);
@@ -931,6 +974,15 @@ function reviewPlans() {
       if (!$("#confirm0").checked || !$("#confirm1").checked)
         throw Error("Verifica entrambi i piani");
       if (d.session) throw Error("Concludi prima la sessione");
+      if (
+        incoming.every((p, i) => active(i)?.text === p.text) &&
+        incoming.some((p, i) => !active(i).pdf)
+      ) {
+        incoming.forEach((p, i) => (active(i).pdf = p.pdf));
+        incoming = null;
+        go(0);
+        return;
+      }
       if (incoming.every((p, i) => active(i)?.pdf === p.pdf))
         throw Error("Questi piani sono già attivi");
       const id = now();
