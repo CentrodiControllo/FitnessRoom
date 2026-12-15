@@ -1,6 +1,9 @@
 import { initializeApp } from "firebase/app";
 import {
-  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
   signOut,
@@ -18,12 +21,39 @@ function returnLocal() {
 }
 export async function connect(config) {
   const main = document.querySelector("main");
-  main.innerHTML =
-    "<section><p>Verifica account…</p><button>Torna ai dati locali</button></section>";
-  main.querySelector("button").onclick = returnLocal;
-  const app = initializeApp(config),
-    auth = getAuth(app);
-  await auth.authStateReady();
+  function waitForStep(message, delayed) {
+    main.innerHTML =
+      '<section><p></p><button hidden>Riprova</button><button>Torna ai dati locali</button></section>';
+    const label = main.querySelector("p");
+    const [retry, local] = main.querySelectorAll("button");
+    label.textContent = message;
+    retry.onclick = () => location.reload();
+    local.onclick = returnLocal;
+    function offerRetry() {
+      label.textContent = delayed;
+      retry.hidden = false;
+    }
+    const timer = setTimeout(offerRetry, 12000);
+    return (failed = false) => {
+      clearTimeout(timer);
+      if (failed) offerRetry();
+    };
+  }
+  const done = waitForStep("Verifica account…",
+    "Verifica dell’account in attesa. Controlla la connessione e riprova.");
+  let app, auth;
+  try {
+    app = initializeApp(config);
+    // Email and password only. Keep the existing persistence order.
+    auth = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    });
+    await auth.authStateReady();
+    done();
+  } catch {
+    done(true);
+    return new Promise(() => {});
+  }
   if (!auth.currentUser) {
     document.querySelector("main").innerHTML =
       '<section><h1>Accesso personale</h1><form><input type=email placeholder="Email" required><input type=password placeholder="Password" required><button>Accedi</button><button type=button>Recupera password</button></form><button id="local">Torna ai dati locali</button></section>';
@@ -64,16 +94,22 @@ export async function connect(config) {
   auth.onAuthStateChanged((user) => {
     if (user?.uid !== uid) location.reload();
   });
+  const loaded = waitForStep("Account verificato · apertura dei dati…",
+    "Apertura dei dati in attesa. Controlla la connessione e riprova.");
   try {
-    return await startSync(getFirestore(app), uid, exit);
+    const sync = await startSync(getFirestore(app), uid, exit);
+    loaded();
+    return sync;
   } catch (error) {
     main.innerHTML =
-      "<section><p></p><button>Esci e torna ai dati locali</button></section>";
+      "<section><p></p><button>Riprova</button><button>Esci e torna ai dati locali</button></section>";
     main.querySelector("p").textContent =
       error.code === "permission-denied"
         ? "Account non autorizzato. Verifica utente e regole Firestore."
         : "Archivio non raggiungibile. Controlla la rete e ricarica la pagina.";
-    main.querySelector("button").onclick = exit;
+    main.querySelector("button").onclick = () => location.reload();
+    main.querySelector("button:last-child").onclick = exit;
+    loaded();
     return new Promise(() => {});
   }
 }

@@ -17,3 +17,8 @@ with sync_playwright() as pw:
     page.wait_for_selector('.welcome')
     assert 'Test locale' in page.inner_text('.welcome')
     print("OK")
+    page.locator('.import button').first.click()
+    page.wait_for_selector('input[type=password]')
+    page.reload()
+    page.wait_for_selector('input[type=password]')
+    print("Accesso dalla Home OK")

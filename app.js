@@ -1549,44 +1549,6 @@ if (!cloud)
   window.ononline = window.onoffline = () =>
     ($("#status").textContent =
       "Solo locale · " + (navigator.onLine ? "Online" : "Offline"));
-render();
-cloud?.subscribe((updated, changed) => {
-  if (
-    busy ||
-    editing ||
-    page >= 5 ||
-    $("dialog[open],input:focus,textarea:focus,select:focus")
-  )
-    return false;
-  if (changed) {
-    const same =
-      d.session &&
-      d.session.start === updated.session?.start &&
-      d.session.id === updated.session?.id;
-    const trial = $("#trial")?.checked;
-    if (justFinished)
-      justFinished = updated.history.find(
-        (h) => h.start === justFinished.start,
-      );
-    d = updated;
-    if (
-      !same ||
-      (d.session &&
-        logs(d.session, focus).length >= d.session.items[focus]?.count)
-    )
-      focus = d.session?.focus ?? 0;
-    if (
-      page === 2 &&
-      ((foodView === "guide" && !groups()[d.step]) ||
-        (!d.menu.length && foodView === "menu"))
-    )
-      openFood("home");
-    render();
-    if (trial && $("#trial")) $("#trial").checked = true;
-  } else if (page === 4) render();
-  return true;
-});
-
 function manual() {
   const labels = formats[kind].split(" | ");
   return `<details><summary>Aggiungi una riga guidata</summary><div class="grid">${labels.map((l, i) => `<label>${esc(l)}<input id="field${i}" autocomplete=off></label>`).join("")}</div>${btn(
@@ -2038,3 +2000,41 @@ if (automaticScreen) {
     })
     .catch(() => {});
 }
+
+render();
+cloud?.subscribe((updated, changed) => {
+  if (
+    busy ||
+    editing ||
+    page >= 5 ||
+    $("dialog[open],input:focus,textarea:focus,select:focus")
+  )
+    return false;
+  if (changed) {
+    const same =
+      d.session &&
+      d.session.start === updated.session?.start &&
+      d.session.id === updated.session?.id;
+    const trial = $("#trial")?.checked;
+    if (justFinished)
+      justFinished = updated.history.find(
+        (h) => h.start === justFinished.start,
+      );
+    d = updated;
+    if (
+      !same ||
+      (d.session &&
+        logs(d.session, focus).length >= d.session.items[focus]?.count)
+    )
+      focus = d.session?.focus ?? 0;
+    if (
+      page === 2 &&
+      ((foodView === "guide" && !groups()[d.step]) ||
+        (!d.menu.length && foodView === "menu"))
+    )
+      openFood("home");
+    render();
+    if (trial && $("#trial")) $("#trial").checked = true;
+  } else if (page === 4) render();
+  return true;
+});
