@@ -462,6 +462,7 @@ function editor() {
      if (!$("#ok").checked) throw Error("Conferma la verifica");
      if (!kind && d.session)
        throw Error("Concludi la sessione prima di cambiare scheda");
+     if (kind) stash();
      d.plans[kind].push({ id: now(), pdf, text: draft, rows });
      if (!kind) d.block = 0;
      if (kind) {
@@ -597,6 +598,160 @@ function labelsForm(rows) {
    })
    .join("")}</details>`;
 }
+function currentTitle() {
+  return (
+    d.menuName ||
+    (unique(d.menu.map((x) => x.day)).length > 1
+      ? "Settimana"
+      : unique(d.menu.map((x) => x.meal)).length > 1
+        ? "Giornata"
+        : d.menu[0]?.meal || "Menu")
+  );
+}
+function stash() {
+  if (d.menu.length) {
+    const menu = d.menu.map((x) => {
+      if (!x.linked) return x;
+      const { choices, ...row } = x;
+      return row;
+    });
+    (d.savedMenus ??= []).unshift({
+      diet: active(1).id,
+      menu,
+      menuName: currentTitle(),
+      cart: d.cart,
+      free: d.free,
+      swap: d.swap,
+      excluded: d.excluded,
+      menuStock: d.menuStock,
+      step: d.step,
+      created: d.created,
+    });
+  }
+  d.step = null;
+  d.created = null;
+  d.menuName = "";
+}
+function alternatives(data, x, cycle) {
+  return generateMenu(active(1), {
+    only: x.meal,
+    free: x.day === data.free ? 1 : 0,
+    swap: data.swap,
+    pantry: data.menuStock || [],
+    excluded: (data.excluded || "")
+      .toLowerCase()
+      .split(",")
+      .map((a) => a.trim())
+      .filter(Boolean),
+    cycle,
+  }).map((row) => ({ ...row, day: x.day }));
+}
+function restoreMenu(entry) {
+  const cache = new Map();
+  const menu = entry.menu.map((x) => {
+    if (!x.linked) return x;
+    const key = JSON.stringify([x.day, x.meal]);
+    if (!cache.has(key)) cache.set(key, alternatives(entry, x, x.variant));
+    const choices = cache.get(key).find((r) => r.group === x.group)?.choices;
+    if (!choices?.[x.selected])
+      throw Error("Alternativa non disponibile per questa dieta.");
+    return { ...x, choices };
+  });
+  d.savedMenus.splice(d.savedMenus.indexOf(entry), 1);
+  stash();
+  const { diet, ...fields } = entry;
+  Object.assign(d, fields, {
+    menu,
+    step: entry.step ?? null,
+    created: entry.created ?? null,
+    menuStock: entry.menuStock || [],
+  });
+  foodDay = 1;
+  openFood("menu");
+}
+function libraryMenus() {
+  return (d.savedMenus || [])
+    .map(
+      (
+        entry,
+      ) => `<section><h3>${esc(entry.menuName)}</h3><small>${entry.created ? date(entry.created) + " · " : ""}${unique(entry.menu.map((x) => x.day)).length} giorni</small>
+ ${entry.diet === active(1).id ? btn("Apri piano", () => restoreMenu(entry), "primary") : `<details><summary>Dieta precedente · Consulta</summary>${entry.menu.map((x) => `<p>Giorno ${x.day} · ${esc(x.meal)} · ${x.free ? "Libero" : esc(x.name) + " " + quantity(x) + foodState(x)}</p>`).join("")}</details>`}
+ ${btn("Elimina", () => {
+   if (confirm("Eliminare questo piano salvato?"))
+     d.savedMenus.splice(d.savedMenus.indexOf(entry), 1);
+ })}</section>`,
+    )
+    .join("");
+}
+function groups() {
+  const result = new Map();
+  for (const x of d.menu) {
+    const k = JSON.stringify([x.day, x.meal]);
+    if (!result.has(k)) result.set(k, []);
+    result.get(k).push(x);
+  }
+  return [...result.values()];
+}
+function guide() {
+  const all = groups(),
+    meal = all[d.step],
+    first = meal[0];
+  const last = d.step === all.length - 1;
+  const variants = Array.from({ length: first.variantCount || 0 }, (_, i) =>
+    alternatives(d, first, i),
+  );
+  const next = () => {
+    foodDay = first.day;
+    if (last) {
+      d.step = null;
+      openFood("menu");
+      foodMessage = "Piano completato · Ritrovalo in I miei piani";
+    } else {
+      d.step++;
+      scrollTo(0, 0);
+    }
+  };
+  return `<section class="dish" id="guide"><small>Giorno ${first.day} · Pasto ${d.step + 1} di ${all.length}</small><h2>${esc(first.meal)}</h2>
+ ${
+   first.free
+     ? "Pasto libero"
+     : `${
+         variants.length > 1
+           ? `<h3>Scegli una combinazione</h3>${variants
+               .map((v, i) =>
+                 btn(
+                   (i === first.variant ? "✓ " : "") +
+                     (i === first.variant ? meal : v)
+                       .map((x) => x.name)
+                       .join(" + "),
+                   () => {
+                     if (i === first.variant) return;
+                     const before = shopping(d.menu);
+                     d.menu.splice(d.menu.indexOf(first), meal.length, ...v);
+                     updateCart(before);
+                     jump = "guide";
+                   },
+                   i === first.variant ? "combo on" : "combo",
+                 ),
+               )
+               .join("")}`
+           : ""
+       }
+ <p>Le quantità seguono la dieta. Puoi cambiare gli alimenti dove sono previste alternative.</p>
+ ${meal.some((x) => x.choices?.length > 1) ? meal.map((x) => (x.linked && x.choices.length > 1 ? choicePicker(x, true) : "")).join("") : ""}
+ <h3>Nel piatto</h3>${meal.map((x) => `<div class="ingredient"><span>${esc(x.name)}${foodState(x)}</span><strong>${quantity(x)}</strong></div>`).join("")}`
+ }
+ <p>${btn(last ? "Completa piano" : "Conferma e vai a " + all[d.step + 1][0].meal, next, "primary")}</p>
+ ${
+   d.step
+     ? btn("Precedente", () => {
+         d.step--;
+         scrollTo(0, 0);
+       })
+     : ""
+ } ${btn("Salva e chiudi", () => openFood("home"))}
+ <small>Salvataggio automatico. I pasti ancora da scegliere hanno una proposta iniziale.</small></section>`;
+}
 function nutrition() {
   const plan = active(1);
   if (!plan)
@@ -618,9 +773,39 @@ function nutrition() {
   const back = btn("‹ Alimentazione", () => openFood("home"), "back");
   const tile = (svg, title, sub, view) =>
     `<button class="foodTile" data-i="${actions.push(() => openFood(view)) - 1}">${icon(svg)}<span>${title}</span><small>${sub}</small></button>`;
-  const home = `<section class="food menuHero"><small>DIETA ATTIVA · ${date(plan.id)}</small><h2>Cosa mangiamo oggi?</h2><div class="menuButtons">${btn("Singolo pasto", () => openFood("single"))}${btn("Giornata", () => openFood("day"), "on")}</div></section>
+  const panel = `<section class="myPlans"><h2>I miei piani</h2>
+ ${
+   d.menu.length
+     ? `<small>${d.step != null ? "IN COMPILAZIONE" : "PIANO ATTIVO"} · Salvataggio automatico</small><h3>${esc(currentTitle())}</h3>
+ ${btn("Apri menu", () => openFood("menu"), "primary")} ${btn(
+   "Rinomina",
+   () => {
+     const name = prompt("Nome del piano", currentTitle());
+     if (name?.trim()) d.menuName = name.trim().slice(0, 80);
+   },
+ )}
+ ${d.step != null ? btn("Continua le scelte", () => openFood("guide"), "on") : ""}`
+     : "<p>Qui ritroverai i menu che crei.</p>"
+ }
+ ${d.savedMenus?.length ? btn("Altri piani (" + d.savedMenus.length + ")", () => openFood("library")) : ""}
+ ${btn("Componi tu", () => openFood("compose"), "on")}</section>`;
+  const home =
+    panel +
+    `<section class="food menuHero"><small>DIETA ATTIVA · ${date(plan.id)}</small><h2>Cosa mangiamo oggi?</h2><div class="menuButtons">${btn("Singolo pasto", () => openFood("single"))}${btn("Giornata", () => openFood("day"), "on")}</div></section>
  <div class="foodTiles">${tile(CalendarRange, "Settimana", "Pianifica 7 giorni", "week")}${tile(Refrigerator, "Frigorifero", "Usa quello che hai", "fridge")}${tile(ChefHat, "Meal Prep", "Organizza la cucina", "prep")}${tile(ShoppingCart, "Spesa", list.size ? list.size + " voci da controllare" : "Lista dal menu", "shopping")}</div>`;
   const intro = foodView === "home" ? home : back;
+  if (foodView === "library")
+    return (
+      back +
+      "<h2>Altri piani</h2><p>Aprendo un piano, quello attivo resterà salvato qui.</p>" +
+      (libraryMenus() || "Nessun altro piano.")
+    );
+  if (foodView === "guide" && d.step != null) return back + guide();
+  if (foodView === "compose")
+    return (
+      back +
+      `<section><h2>Componi tu</h2><p>Parti dalla colazione e scegli un pasto alla volta.</p>${btn("Una giornata", () => openFood("customDay"), "primary")} ${btn("Una settimana", () => openFood("customWeek"), "primary")}</section>`
+    );
   const plans = () =>
     `<p>Prima genera un pasto o un menu. Qui troverai le quantità calcolate dal piano.</p>${btn("Pianifica oggi", () => openFood("day"), "primary")}`;
   if (foodView === "shopping") {
@@ -666,17 +851,22 @@ function nutrition() {
       }</section>`
     );
   }
-  if (["single", "day", "week", "fridge"].includes(foodView)) {
+  if (
+    ["single", "day", "week", "fridge", "customDay", "customWeek"].includes(
+      foodView,
+    )
+  ) {
     const fridge = foodView === "fridge",
       single = foodView === "single" || fridge,
-      week = foodView === "week";
+      week = foodView === "week" || foodView === "customWeek",
+      custom = foodView.startsWith("custom");
     const options = menuFor(plan, 1, 0, false);
     const names = unique(
       Object.values(options)
         .flat(Infinity)
         .map((x) => x.name),
     ).sort((a, b) => a.localeCompare(b, "it"));
-    function generate() {
+    function generate(manual = false) {
       const pantry = fridge
         ? [...document.querySelectorAll(".stock input:checked")].map(
             (el) => el.value,
@@ -701,13 +891,18 @@ function nutrition() {
         excluded,
         cycle: d.offset || 0,
       });
-      if (
-        d.menu.length &&
-        !confirm(
-          "Sostituire il menu attuale e ricalcolare la spesa? Le ricette salvate resteranno disponibili.",
-        )
-      )
-        return;
+      stash();
+      d.created = now();
+      d.menuName =
+        $("#planName").value.trim() ||
+        (week ? "Settimana" : only || "Giornata") +
+          " · " +
+          date(d.created) +
+          " " +
+          new Date(d.created).toLocaleTimeString("it-IT", {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
       d.excluded = $("#excluded").value;
       if (fridge) d.stock = pantry;
       d.menuStock = pantry;
@@ -717,16 +912,19 @@ function nutrition() {
       d.menu = next;
       d.cart = {};
       foodDay = 1;
-      openFood("menu");
+      d.step = custom || manual === true ? 0 : null;
+      openFood(d.step != null ? "guide" : "menu");
     }
     return (
       intro +
       `<section class="planner"><h2>${fridge ? "Cosa hai in frigorifero?" : week ? "Organizza la settimana" : single ? "Quale pasto vuoi preparare?" : "Il menu di oggi"}</h2>
+   <label>Nome del piano<input id="planName" maxlength="80" placeholder="Facoltativo"></label>
    ${single ? `<label>Pasto<select id="meal">${meals.map((m) => `<option>${esc(m)}</option>`).join("")}</select></label>` : `<p>${week ? "Sette giorni" : "Una giornata"} con i pasti previsti dalla dieta.</p>`}
    ${fridge ? `<p>Seleziona tutto quello che puoi usare, inclusi i condimenti. Il piatto deve avere tutti gli ingredienti previsti.</p><input id="searchFood" type="search" placeholder="Cerca tra gli alimenti della dieta"><div class="stock">${names.map((n) => `<label><input type="checkbox" value="${esc(n)}" ${d.stock?.includes(n) ? "checked" : ""}> ${esc(n)}</label>`).join("")}</div>` : ""}
    ${plan.special && !fridge ? `<label>Pasto libero<select id="free"><option value="0">Nessuno</option>${Array.from({ length: week ? 7 : 1 }, (_, i) => `<option value="${i + 1}">${week ? "Giorno " + (i + 1) : "Oggi"}</option>`).join("")}</select></label><label><input id="swap" type=checkbox> Se previsto, sposta il pasto libero a pranzo</label>` : ""}
    <label>Alimenti da escludere<input id="excluded" value="${esc(d.excluded)}" placeholder="Separa i nomi con una virgola"></label><small>Il filtro cerca il nome degli alimenti. Non identifica gli allergeni nascosti.</small>
-   ${btn(fridge ? "Trova un piatto" : week ? "Genera settimana" : single ? "Genera pasto" : "Genera giornata", generate, "primary")}
+   ${!single && !custom ? btn("Scegli pasto per pasto", () => generate(true), "on") : ""}
+   ${btn(custom ? "Inizia a scegliere" : fridge ? "Trova un piatto" : week ? "Genera settimana" : single ? "Genera pasto" : "Genera giornata", generate, "primary")}
    </section>${footer}`
     );
   }
@@ -735,7 +933,14 @@ function nutrition() {
     intro +
     `<div class="mealPlan">${
       rows.length
-        ? `<h2>${days.length > 1 ? "Il tuo menu · Giorno " + activeDay : "Il tuo menu"}</h2>
+        ? `<h2>${esc(currentTitle())}</h2><small>Giorno ${activeDay} · Salvataggio automatico</small>
+ ${btn(
+   d.step != null ? "Continua le scelte" : "Modifica pasto per pasto",
+   () => {
+     d.step ??= groups().findIndex((m) => m[0].day === activeDay);
+     openFood("guide");
+   },
+ )}
  ${
    days.length > 1
      ? `<div class="dayTabs">${days
@@ -1347,6 +1552,7 @@ function reviewPlans() {
       if (incoming.every((p, i) => active(i)?.pdf === p.pdf))
         throw Error("Questi piani sono già attivi");
       const id = now();
+      stash();
       incoming.forEach((p, i) => d.plans[i].push({ ...p, id }));
       d.menu = [];
       d.cart = {};
@@ -1383,9 +1589,9 @@ function changeGroup(x, index) {
   );
   updateCart(before);
 }
-function choicePicker(x) {
+function choicePicker(x, guided = false) {
   if (x.part || x.choices.length < 2) return "";
-  return `<label>Al posto di ${esc(x.name)}<select data-choice="${d.menu.indexOf(x)}">${x.choices.map((parts, i) => `<option value="${i}" ${i === x.selected ? "selected" : ""}>${esc(parts.map((a) => a.name + " " + a.qty + " " + a.unit).join(" + "))}</option>`).join("")}</select></label>`;
+  return `<label>${guided ? "Scegli · " : "Al posto di "}${esc(x.name)}<select data-choice="${d.menu.indexOf(x)}">${x.choices.map((parts, i) => `<option value="${i}" ${i === x.selected ? "selected" : ""}>${esc(parts.map((a) => a.name + " " + a.qty + " " + a.unit).join(" + "))}</option>`).join("")}</select></label>`;
 }
 let dietDraft = false;
 function dietReview() {
@@ -1405,10 +1611,11 @@ function dietReview() {
      if (
        d.menu.length &&
        !confirm(
-         "Attivando la nuova dieta il menu e la lista spesa saranno azzerati. Continuare?",
+         "Attivando la nuova dieta il menu precedente resterà consultabile in Altri piani. Continuare?",
        )
      )
        return;
+     stash();
      d.plans[1].push({ ...plan, id: now(), pdf, text: draft });
      d.menu = [];
      d.cart = {};

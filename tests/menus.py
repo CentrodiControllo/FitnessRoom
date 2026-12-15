@@ -1,0 +1,46 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+ p=b.new_page(viewport=dict(width=320,height=700))
+ p.set_default_timeout(3000)
+ p.on('pageerror',lambda e: print(e))
+ p.on('dialog',lambda a:(print(a.message),a.accept()))
+ p.goto('http://localhost:4173')
+ def click(s):
+  p.get_by_text(s,exact=True).first.click()
+  p.wait_for_timeout(120)
+ def nav(i):
+  p.locator('nav button').nth(i).click()
+  p.wait_for_timeout(100)
+ def plan(s):
+  p.fill('#draft',s)
+  p.check('#ok')
+  click('Conferma e attiva')
+ nav(2)
+ click('Inserisci dieta')
+ plan('Colazione|A|Latte|100|ml|intero|60|3|5|3\nColazione|A|Yogurt|125|g|intero|90|5|6|4\nPranzo|B|Riso|80|g|crudo|300|7|70|1')
+ click('Componi tu')
+ click('Una settimana')
+ p.fill('#planName','Sette giorni')
+ click('Inizia a scegliere')
+ p.select_option('#guide select',index=1)
+ p.wait_for_timeout(200)
+ click('Conferma e vai a Pranzo')
+ p.reload()
+ nav(2)
+ click('Continua le scelte')
+ assert 'Pranzo'==p.inner_text('#guide h2')
+ click('Salva e chiudi')
+ click('Giornata')
+ click('Genera giornata')
+ p.reload()
+ nav(2)
+ click('Altri piani (1)')
+ click('Apri piano')
+ assert p.locator('.dayTabs button').count()==7
+ assert 'Yogurt' in p.locator('.dish h2').first.inner_text()
+ click('Continua le scelte')
+ click('Precedente')
+ assert p.locator('#guide select').first.input_value()=='1'
+ assert p.evaluate('document.documentElement.scrollWidth')<=320
+ print('OK')

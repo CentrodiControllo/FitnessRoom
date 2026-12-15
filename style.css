@@ -794,3 +794,37 @@ main:has(#exerciseGrid:not([hidden])) .sticky {
     padding: 14px;
   }
 }
+.myPlans {
+  border-color: #00caff;
+  background: linear-gradient(125deg, #063967, #031226);
+}
+.myPlans button,
+.mealPlan > button {
+  margin: 5px 3px 4px 0;
+}
+.myPlans h2,
+.myPlans h3 {
+  margin: 6px 0 10px;
+}
+.myPlans h3,
+.mealPlan h2,
+main section h3 {
+  overflow-wrap: anywhere;
+}
+#guide select {
+  max-width: 100%;
+  width: 100%;
+}
+#guide label {
+  display: block;
+  margin: 15px 0;
+}
+#guide .combo {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.4;
+  padding: 12px;
+}
