@@ -1,0 +1,41 @@
+name: Publish approved Fitness Room AI release
+on:
+  push:
+    branches: [pubblica-ia-fitness-20261217]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_SHA: 4af70942ad041235ba397660c70b65c12987e80f
+      PAGES_SHA: 4dac121dce39371245692e08a1f1198888b15fcf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4af70942ad041235ba397660c70b65c12987e80f
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node fitness-ai-test.mjs
+      - run: npm run build
+      - name: Publish only if source and release branches have not changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE_SHA"
+          test "$(git ls-remote origin refs/heads/gh-pages | cut -f1)" = "$PAGES_SHA"
+          git fetch origin gh-pages
+          git worktree add --detach "$RUNNER_TEMP/fitness-pages" "$PAGES_SHA"
+          out="$RUNNER_TEMP/fitness-pages"
+          if test -f "$out/CNAME"; then cp "$out/CNAME" "$RUNNER_TEMP/fitness-cname"; fi
+          git -C "$out" rm -r --ignore-unmatch .
+          cp -a dist/. "$out/"
+          if test -f "$RUNNER_TEMP/fitness-cname"; then cp "$RUNNER_TEMP/fitness-cname" "$out/CNAME"; fi
+          touch "$out/.nojekyll"
+          git -C "$out" add -A
+          git -C "$out" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Publish approved ControlRoom AI integration"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE_SHA"
+          git -C "$out" push origin HEAD:refs/heads/gh-pages
