@@ -1030,3 +1030,11 @@ body.customPortrait:before {
 #portraitEditor input[type=range] { height: 28px; margin: 0; }
 #portraitEditor footer { display: flex; justify-content: space-between; gap: 8px; position: sticky; bottom: 0; background: #051933; }
 #portraitEditor button:disabled { opacity: .5; }
+
+/* Isolated AI assistant; no changes to workout or meal layouts. */
+.fitness-ai-button { margin: 8px 0; font-size: .9rem; }
+.fitness-ai-dialog { width: min(94vw,560px); max-height: 85dvh; overflow:auto; color:#f5faff; background:#0b2145; border:1px solid #86cdff75; border-radius:20px; padding:20px; }
+.fitness-ai-dialog::backdrop { background:#020b1dc9; }
+.fitness-ai-dialog .row { margin-top:14px; }
+.fitness-ai-output { white-space:pre-wrap; overflow-wrap:anywhere; }
+.fitness-ai-dialog button:disabled { opacity:.5; cursor:default; }
