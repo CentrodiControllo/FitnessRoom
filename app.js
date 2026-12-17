@@ -1,3 +1,5 @@
+import { getAuth } from "firebase/auth";
+import { configureFitnessAI, fitnessAIButton, fitnessAIPanel } from "./fitness-ai.js";
 import { editPortrait, showPortrait } from "./portrait.js";
 import { alertControl, checkRest } from "./rest-alert.js";
 import { priorLoads, difference } from "./loads.js";
@@ -65,6 +67,8 @@ const accountMode = localStorage.getItem("fitness-account-mode") === "on";
 const cloud = accountMode
   ? await (await import("./cloud.js")).connect(config)
   : null;
+const currentAiUser = () => cloud ? getAuth().currentUser : null;
+configureFitnessAI(currentAiUser);
 const db = cloud?.key || "fitness-room-local-v1",
   now = () => Date.now(),
   date = (t) => new Date(t).toLocaleDateString("it-IT");
@@ -420,7 +424,7 @@ function train() {
   const adjust = (v) => (x.kg = Math.max(0, +(+$("#kg").value + v).toFixed(2)));
   const total = s.items.reduce((a, b) => a + Number(b.count), 0);
   return `<article class="sessionHead">${s.trial ? "<b>Modalità prova · non conta nei progressi</b>" : ""}<div class="row"><strong>Giorno ${esc(s.day)}${s.trainingWeek ? " · Sett. " + esc(s.trainingWeek) : ""}</strong><small id="duration"></small>${pdfTools(active(0), 0, x.page)}</div><div class="seriesProgress"><progress value="${s.log.length}" max="${total}"></progress><small>${s.log.length}/${total} serie</small></div>${exercisePicker(s, i)}${alertControl()}</article>
- <section><h2>${esc(x.name)}</h2>${progression(x)}${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${loadTable(x, logs(s, i), records[0], kg)}
+ <section><h2>${esc(x.name)}</h2>${progression(x)}${x.sequence ? esc(x.sequence.join(" • ")) + " rip. in sequenza" : esc(x.count) + " × " + esc(x.reps)} · ${x.rest == null ? "Recupero non cronometrato" : "Recupero " + esc(x.rest) + " s"}${x.page ? " · PDF pag. " + esc(x.page) : ""}${x.notes ? `<details class="instructions"><summary>Note e tecnica</summary>${esc(x.notes)}</details>` : ""}${fitnessAIButton("exercise",x.name)}${loadTable(x, logs(s, i), records[0], kg)}
  <p>Serie completate ${n}/${esc(x.count)}</p><label for="kg">Carico in kg ${x.kg == null ? "(proposta)" : ""}</label>
  <div class="row">${btn("−", () => adjust(-step))}<input style="width:45%" id="kg" type=number min=0 step=any value="${esc(kg)}">${btn("+", () => adjust(step))}</div>
  Passo ${[1, 2.5, 5].map((a) => btn(numberKg(a), () => (d.steps[x.name] = a), step === a ? "on" : "")).join("")}
@@ -1235,6 +1239,7 @@ function mealCard(meal) {
        })
      : ""
  }
+ ${fitnessAIButton("recipe",meal.map(x=>x.name).join(", "))}
  ${recipe(meal, dish, key, saved)}
  ${labelsForm(meal)}</section>`;
 }
@@ -1276,7 +1281,7 @@ function progress() {
     )}${d.checks.map((r) => esc(r.Data + " " + r.Note)).join("<br>")}${frequency()}<h2 id="library">Biblioteca esercizi</h2>${unique(
     d.plans[0].flatMap((p) => p.rows.map((x) => x.name)),
   )
-    .map((name) => `<section>${esc(name)}${summary(name)}</section>`)
+    .map((name) => `<section>${esc(name)}${fitnessAIButton("exercise",name)}${summary(name)}</section>`)
     .join("")}`;
 }
 async function hash(text) {
@@ -1349,7 +1354,7 @@ function more() {
             location.reload();
           },
         )}</section>`
-  }<section><h2>Personalizzazione</h2>${btn("Cambia immagine", async () => {
+  }${fitnessAIPanel(currentAiUser())}<section><h2>Personalizzazione</h2>${btn("Cambia immagine", async () => {
     const value = await editPortrait(d.portrait, !!cloud);
     if (!value || value === d.portrait) return;
     if (cloud && !(await cloud.fits({ ...d, portrait: value })))
