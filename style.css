@@ -1038,3 +1038,9 @@ body.customPortrait:before {
 .fitness-ai-dialog .row { margin-top:14px; }
 .fitness-ai-output { white-space:pre-wrap; overflow-wrap:anywhere; }
 .fitness-ai-dialog button:disabled { opacity:.5; cursor:default; }
+
+/* Correction controls are kept inside existing series column. */
+.loads .editRecordedSet {display:block;margin:2px auto 0;padding:2px 6px;min-height:32px;min-width:36px;font-size:17px;line-height:1;border:1px solid #7ab9e2;border-radius:8px;}
+.setEditor {width:min(92vw,440px);max-height:85dvh;overflow:auto;background:#0c2343;color:#f5faff;border:1px solid #85c9f8;border-radius:20px;padding:20px;}
+.setEditor::backdrop {background:#020b1dc9;backdrop-filter:blur(4px);}
+.setEditor .removeSession {display:block;margin-top:12px;width:100%;color:#ffd3d3;}
