@@ -186,8 +186,14 @@ if(new URLSearchParams(location.search).has("cycle")) {
                 page.set_viewport_size({"width":width,"height":740})
                 expect(panel.locator(".cycleTitle")).to_be_visible()
                 expect(panel.get_by_role("button",name="Chiudi settimana")).to_be_visible()
-                # Measure both elements in one DOM read, avoiding transient re-renders.
-                title,close=panel.evaluate("""el => [el.querySelector('.cycleTitle'), el.querySelector('.cycleClose')].map(e => {const r=e.getBoundingClientRect();return {x:r.x,width:r.width};})""")
+                # Wait until Chromium has laid out both elements after changing the viewport.
+                title,close=page.wait_for_function("""() => {
+                  const panel=document.querySelector('main .cyclePanel');
+                  const title=panel?.querySelector('.cycleTitle'), close=panel?.querySelector('.cycleClose');
+                  if(!title || !close) return false;
+                  const rects=[title,close].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,width:r.width};});
+                  return rects.every(r=>r.width>0) ? rects : false;
+                }""").json_value()
                 assert title["width"]>0 and close["width"]>0
                 assert title["x"]+title["width"]<=close["x"]+1
                 assert close["x"]+close["width"]<=width
