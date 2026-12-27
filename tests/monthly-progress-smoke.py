@@ -184,8 +184,11 @@ if(new URLSearchParams(location.search).has("cycle")) {
             expect(panel).to_contain_text("2/3 giorni")
             for width in [320,360,740]:
                 page.set_viewport_size({"width":width,"height":740})
-                title=panel.locator(".cycleTitle").bounding_box()
-                close=panel.get_by_role("button",name="Chiudi settimana").bounding_box()
+                expect(panel.locator(".cycleTitle")).to_be_visible()
+                expect(panel.get_by_role("button",name="Chiudi settimana")).to_be_visible()
+                # Measure both elements in one DOM read, avoiding transient re-renders.
+                title,close=panel.evaluate("""el => [el.querySelector('.cycleTitle'), el.querySelector('.cycleClose')].map(e => {const r=e.getBoundingClientRect();return {x:r.x,width:r.width};})""")
+                assert title["width"]>0 and close["width"]>0
                 assert title["x"]+title["width"]<=close["x"]+1
                 assert close["x"]+close["width"]<=width
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
