@@ -44,3 +44,5 @@ jobs:
           git push origin HEAD:gh-pages
 
 # Retry publication with stabilized viewport measurement.
+
+# Wait for layout before validating compact panel bounds.
