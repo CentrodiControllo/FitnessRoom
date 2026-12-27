@@ -42,3 +42,5 @@ jobs:
           git add -A
           git commit -m "Publish training attendance cycles"
           git push origin HEAD:gh-pages
+
+# Retry publication with stabilized viewport measurement.
