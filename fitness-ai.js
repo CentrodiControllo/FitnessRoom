@@ -6,7 +6,26 @@ export function fitnessAIPanel(user) {
   return `<section><h2>Assistente IA</h2><p>Modello GPT-6 Luna · autorizzazioni e budget gestiti da ControlRoom.</p>${user?'<label>Codice utente per autorizzazione<input readonly id="fitnessAiUid" value="'+esc(user.uid)+'"></label><button type="button" data-fitness-ai="copy">Copia codice utente</button>':'<small>Accedi con Firebase per usare l’assistente IA.</small>'}<small>Le risposte non cambiano piani o dati personali.</small></section>`;
 }
 export function configureFitnessAI(getUser) {
-  let dialog;
+  let dialog, allowed=false, checkedUid=null, generation=0;
+  const apply=()=>document.querySelectorAll("button[data-fitness-ai]:not([data-fitness-ai=copy])").forEach(button=>{
+    button.disabled=!allowed;button.title=allowed?"":"IA non abilitata o non disponibile";
+  });
+  async function check(){
+    const n=++generation,user=getUser();checkedUid=user?.uid||null;allowed=false;apply();
+    if(!user)return;
+    try{
+      const token=await user.getIdToken();
+      const r=await fetch("https://controlroom-ai.pasquale-lmpsrl.workers.dev/v1/fitness/capability",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:AbortSignal.timeout(10000)});
+      const result=r.ok?await r.json():null;
+      if(n===generation&&getUser()?.uid===checkedUid){allowed=result?.enabled===true;apply();}
+    }catch{}
+  }
+  // Also cover buttons added by ordinary application rerenders.
+  const observer=new MutationObserver(apply);
+  observer.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener("focus",()=>void check());
+  setInterval(()=>{if(!document.hidden)void check();},60000);
+  void check();
   document.addEventListener("click", async event => {
     const button = event.target.closest("button[data-fitness-ai]");
     if (!button) return;
@@ -17,7 +36,7 @@ export function configureFitnessAI(getUser) {
       catch{field.focus();field.select();button.textContent="Copia il testo selezionato";}
       return;
     }
-    if(dialog?.open)return;
+    if(dialog?.open||!allowed||button.disabled)return;
     const user=getUser();
     if(!user){alert("Accedi con Firebase in Altro per utilizzare l’IA.");return;}
     const kind=button.dataset.fitnessAi, context=button.dataset.aiContext;
@@ -38,7 +57,7 @@ export function configureFitnessAI(getUser) {
     dialog.addEventListener("cancel",e=>{if(sending)e.preventDefault();});
     dialog.addEventListener("close",()=>{dialog.remove();dialog=null;},{once:true});
     send.onclick=async()=>{
-      if(sending||!getUser()||getUser().uid!==user.uid)return;
+      if(sending||!allowed||!getUser()||getUser().uid!==user.uid)return;
       if(!navigator.onLine){output.textContent="Sei offline: l’IA richiede una connessione.";return;}
       sending=true;send.disabled=true;close.disabled=true;output.textContent="Richiesta in corso…";
       const controller=new AbortController();
@@ -52,3 +71,4 @@ export function configureFitnessAI(getUser) {
     dialog.showModal();
   });
 }
+

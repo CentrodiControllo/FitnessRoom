@@ -69,12 +69,15 @@ let page = 0,
   source = [],
   busy = false;
 import config from "./firebase-config.js";
-const accountMode = localStorage.getItem("fitness-account-mode") === "on";
+import {protectedMode,selectedConfig,projectChoice} from "./protected-auth.js";
+const accountMode = protectedMode || localStorage.getItem("fitness-account-mode") === "on";
 const cloud = accountMode
-  ? await (await import("./cloud.js")).connect(config)
+  ? await (await import("./cloud.js")).connect(protectedMode?selectedConfig():config)
   : null;
 const currentAiUser = () => cloud ? getAuth().currentUser : null;
 configureFitnessAI(currentAiUser);
+if(protectedMode&&currentAiUser()?.uid!=="zYibNd78QVMg7AO3LAxpiMBjmnv2")document.querySelector(".controlRoom")?.remove();
+if(protectedMode) {const mark=document.createElement("small");mark.textContent="🔒 Versione protetta";document.querySelector("header").append(mark);}
 const db = cloud?.key || "fitness-room-local-v1",
   now = () => Date.now(),
   date = (t) => new Date(t).toLocaleDateString("it-IT");
@@ -224,7 +227,7 @@ function home() {
   };
   const tile = (a, label, action) =>
     `<button data-i="${actions.push(action) - 1}">${icon(a)}${label}</button>`;
-  return `${last && last === justFinished && !d.session ? workoutRecap(last) : ""}<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}, ${esc(d.nickname?.trim() || "Pasquale")}.</h1>Pronto per il tuo allenamento?</div>
+  return `${last && last === justFinished && !d.session ? workoutRecap(last) : ""}<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}, ${esc(d.nickname?.trim() || (protectedMode&&projectChoice()==="rosy"?"Rosy":"Pasquale"))}.</h1>Pronto per il tuo allenamento?</div>
  ${!active(0) && !active(1) ? planInput() : ""}<div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
  ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}${pdfTools(active(0), 0)}</section>
  <section class="cycleHome">${goal}${
@@ -2155,3 +2158,4 @@ cloud?.subscribe((updated, changed) => {
   } else if (page === 4) render();
   return true;
 });
+

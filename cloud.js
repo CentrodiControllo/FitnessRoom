@@ -1,3 +1,4 @@
+import {protectedMode,serverSession,clearSession} from "./protected-auth.js";
 import { initializeApp } from "firebase/app";
 import {
   initializeAuth,
@@ -16,6 +17,7 @@ import {
 } from "firebase/firestore";
 import { get, set, update } from "idb-keyval";
 function returnLocal() {
+  if(protectedMode){location.replace("/gate.html");return;}
   localStorage.removeItem("fitness-account-mode");
   location.reload();
 }
@@ -26,6 +28,7 @@ export async function connect(config) {
       '<section><p></p><button hidden>Riprova</button><button>Torna ai dati locali</button></section>';
     const label = main.querySelector("p");
     const [retry, local] = main.querySelectorAll("button");
+    if(protectedMode)local.textContent="Torna all’accesso";
     label.textContent = message;
     retry.onclick = () => location.reload();
     local.onclick = returnLocal;
@@ -54,6 +57,7 @@ export async function connect(config) {
     done(true);
     return new Promise(() => {});
   }
+  if (!auth.currentUser && protectedMode) { await clearSession(); location.replace("/gate.html"); return new Promise(()=>{}); }
   if (!auth.currentUser) {
     document.querySelector("main").innerHTML =
       '<section><h1>Accesso personale</h1><form><input type=email placeholder="Email" required><input type=password placeholder="Password" required><button>Accedi</button><button type=button>Recupera password</button></form><button id="local">Torna ai dati locali</button></section>';
@@ -85,19 +89,28 @@ export async function connect(config) {
     };
     return new Promise(() => {});
   }
+  if(protectedMode){
+    try{await serverSession(auth.currentUser);}
+    catch{await signOut(auth);await clearSession();location.replace("/gate.html");return new Promise(()=>{});}
+  }
   const uid = auth.currentUser.uid;
   const exit = async () => {
     localStorage.removeItem("fitness-account-mode");
     await signOut(auth);
+    if(protectedMode)await clearSession();
     returnLocal();
   };
+  if(protectedMode)auth.onIdTokenChanged(async user=>{
+    if(user?.uid!==uid)return;
+    try{await serverSession(user);}catch{await signOut(auth);try{await clearSession();}catch{}location.replace("/gate.html");}
+  });
   auth.onAuthStateChanged((user) => {
     if (user?.uid !== uid) location.reload();
   });
   const loaded = waitForStep("Account verificato · apertura dei dati…",
     "Apertura dei dati in attesa. Controlla la connessione e riprova.");
   try {
-    const sync = await startSync(getFirestore(app), uid, exit);
+    const sync = await startSync(getFirestore(app), uid, exit, protectedMode?config.projectId:null);
     loaded();
     return sync;
   } catch (error) {
@@ -108,6 +121,7 @@ export async function connect(config) {
         ? "Account non autorizzato. Verifica utente e regole Firestore."
         : "Archivio non raggiungibile. Controlla la rete e ricarica la pagina.";
     main.querySelector("button").onclick = () => location.reload();
+    if(protectedMode)main.querySelector("button:last-child").textContent="Esci";
     main.querySelector("button:last-child").onclick = exit;
     loaded();
     return new Promise(() => {});
@@ -187,8 +201,8 @@ function accept(r, server, incoming) {
   }
 }
 
-export async function startSync(db, uid, exit) {
-  const key = "fitness-user-" + uid,
+export async function startSync(db, uid, exit, project=null) {
+  const key = "fitness-user-" + (project?project+"-":"") + uid,
     ref = doc(db, "users", uid);
   // Preserve a device-local copy before upgrading the old record format.
   const existing = await get(key);
@@ -536,3 +550,4 @@ export async function startSync(db, uid, exit) {
     },
   };
 }
+
