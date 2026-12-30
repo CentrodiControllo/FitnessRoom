@@ -1,4 +1,4 @@
-const key='fitness-1798361475653'
+const key='fitness-1798649909901'
 self.onnotificationclick=e=>{
   if(e.notification.tag!=="fitness-room-rest")return;
   e.notification.close();
