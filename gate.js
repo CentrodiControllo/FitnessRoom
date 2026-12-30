@@ -1,6 +1,9 @@
 import {initializeApp,getApps} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence,signInWithEmailAndPassword,sendPasswordResetEmail,signOut,getAuth} from 'firebase/auth';
-import {selectedConfig,projectChoice,serverSession,clearSession} from './protected-auth.js';
+import {selectedConfig,projectChoice,serverSession} from './protected-auth.js';
+// Installation is available from the public sign-in screen; this worker
+// deliberately never caches authenticated content.
+if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{});
 const $=s=>document.querySelector(s), form=$('#login'), profile=$('#profile'), message=$('#message');
 profile.value=projectChoice();
 let busy=false;
