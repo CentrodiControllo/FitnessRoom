@@ -11,3 +11,5 @@ Ramo separato: non sostituisce subito GitHub Pages. Cloudflare Worker `fitnessro
 - Eseguire `node --test cloudflare/worker.test.mjs`; build completa da verificare su Cloudflare.
 
 Dopo il collegamento Git: controllare il primo build su Cloudflare e aggiungere i domini autorizzati nelle impostazioni Authentication dei progetti Firebase, se richiesto.
+
+Collegamento corretto confermato dall'utente: CentrodiControllo/FitnessRoom, Worker fitnessroom-protected. Non usare il repository FinanceRoom per questo Worker.
