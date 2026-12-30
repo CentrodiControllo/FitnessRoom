@@ -1209,3 +1209,15 @@ header #accountExit{margin:0;min-height:44px;}
 .cycleHistoryRow small{text-align:right;font-size:12px}
 .cycleHome .cyclePanel{margin-bottom:6px}
 .cycleHome>button{margin:3px 0;min-height:44px;padding:6px 10px}
+
+
+/* Per-account palette. The existing blue appearance stays unchanged. */
+body[data-fitness-theme="violet"]{--ft-bg:#180c2a;--ft-glow:#4f207e;--ft-card:#342052;--ft-deep:#170b2a;--ft-line:#b28bea66;--ft-light:#e4bbff;--ft-input:#291743;--ft-accent:#7031c9;--ft-accent2:#9a55ec}
+body[data-fitness-theme="green"]{--ft-bg:#051e1b;--ft-glow:#185b4f;--ft-card:#16463f;--ft-deep:#092c29;--ft-line:#8ee4c166;--ft-light:#a7f2d6;--ft-input:#123d35;--ft-accent:#157f63;--ft-accent2:#36aa84}
+body:is([data-fitness-theme="violet"],[data-fitness-theme="green"]){background:radial-gradient(ellipse at 85% 12%,var(--ft-glow),transparent 46%),var(--ft-bg) fixed}
+body:is([data-fitness-theme="violet"],[data-fitness-theme="green"]) :is(section,article){background:linear-gradient(130deg,var(--ft-card),var(--ft-deep));border-color:var(--ft-line)}
+body:is([data-fitness-theme="violet"],[data-fitness-theme="green"]) :is(button,input,textarea,select){background-color:var(--ft-input);border-color:var(--ft-line)}
+body:is([data-fitness-theme="violet"],[data-fitness-theme="green"]) :is(small,label,header em){color:var(--ft-light)}
+body:is([data-fitness-theme="violet"],[data-fitness-theme="green"]) :is(button.primary,nav button.on){background:linear-gradient(125deg,var(--ft-accent2),var(--ft-accent));border-color:var(--ft-line);color:#fff}
+body:is([data-fitness-theme="violet"],[data-fitness-theme="green"]) nav{background:var(--ft-deep);border-color:var(--ft-line)}
+button.fitness-ai-button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(1)}

@@ -9,6 +9,7 @@ export function promptFor(kind, context) {
   throw Error("Funzione IA non disponibile.");
 }
 const errors = {
+  fitness_ai_disabled: "IA non abilitata per questo account.",
   disabled_or_forbidden: "Il tuo account o Fitness Room non è ancora autorizzato in Gestione IA.",
   app_forbidden: "Account non autorizzato per Fitness Room.",
   invalid_token: "Accesso scaduto. Accedi nuovamente al tuo account.",
@@ -20,15 +21,16 @@ const errors = {
   request_uncertain: "Esito incerto: non ripetere subito la richiesta. Verifica i consumi in ControlRoom.",
   ledger_unavailable: "Contabilizzazione non disponibile. Nessun nuovo invio autorizzato.",
 };
-export async function askFitnessAI({kind, context, user, fetcher=fetch, signal, requestId=crypto.randomUUID()}) {
+export async function askFitnessAI({kind, context, user, fetcher=fetch, signal, app="fitness", requestId=crypto.randomUUID()}) {
   if (!user || typeof user.getIdToken !== "function") throw Error("Accedi a Fitness Room con Firebase.");
+  if(!["fitness","fitness-rosy"].includes(app))throw Error("Applicazione IA non valida.");
   const text = promptFor(kind, context);
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(requestId)) throw Error("Identificativo richiesta non valido.");
   const token = await user.getIdToken();
   if (signal?.aborted) throw Error("Richiesta annullata prima dell'invio.");
   let response, body;
   try {
-    response = await fetcher(ENDPOINT, {method:"POST", headers:{Authorization:"Bearer "+token, "Content-Type":"application/json"}, body:JSON.stringify({app:"fitness",model:MODEL,text,requestId}), signal, cache:"no-store"});
+    response = await fetcher(ENDPOINT, {method:"POST", headers:{Authorization:"Bearer "+token, "Content-Type":"application/json"}, body:JSON.stringify({app,model:MODEL,text,requestId}), signal, cache:"no-store"});
     body = await response.json();
   } catch {
     throw Error("Connessione interrotta o esito incerto: verifica i consumi prima di riprovare.");
@@ -37,3 +39,4 @@ export async function askFitnessAI({kind, context, user, fetcher=fetch, signal, 
   if (typeof body?.text !== "string" || !body.text.trim()) throw Error("Risposta vuota: verifica i consumi prima di riprovare.");
   return {text:body.text, complete:body.status==="completed", costNusd:Number.isSafeInteger(body.usage?.costNusd)&&body.usage.costNusd>=0?body.usage.costNusd:null};
 }
+

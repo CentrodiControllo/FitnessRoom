@@ -5,7 +5,7 @@ export const fitnessAIButton = (kind,context) =>
 export function fitnessAIPanel(user) {
   return `<section><h2>Assistente IA</h2><p>Modello GPT-6 Luna · autorizzazioni e budget gestiti da ControlRoom.</p>${user?'<label>Codice utente per autorizzazione<input readonly id="fitnessAiUid" value="'+esc(user.uid)+'"></label><button type="button" data-fitness-ai="copy">Copia codice utente</button>':'<small>Accedi con Firebase per usare l’assistente IA.</small>'}<small>Le risposte non cambiano piani o dati personali.</small></section>`;
 }
-export function configureFitnessAI(getUser) {
+export function configureFitnessAI(getUser,getApp=()=>"fitness") {
   let dialog, allowed=false, checkedUid=null, generation=0;
   const apply=()=>document.querySelectorAll("button[data-fitness-ai]:not([data-fitness-ai=copy])").forEach(button=>{
     button.disabled=!allowed;button.title=allowed?"":"IA non abilitata o non disponibile";
@@ -63,7 +63,7 @@ export function configureFitnessAI(getUser) {
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),60000);
       try{
-        const result=await askFitnessAI({kind,context,user,signal:controller.signal});
+        const result=await askFitnessAI({kind,context,user,app:getApp(),signal:controller.signal});
         output.textContent=(result.complete?"":"Risposta parziale.\n")+result.text+(result.costNusd===null?"":"\n\nCosto stimato: $ "+(result.costNusd/1e9).toFixed(6));
       }catch(e){output.textContent=e.message+" "+ "Nessun nuovo invio automatico.";}
       finally{clearTimeout(timer);sending=false;close.disabled=false;send.hidden=true;}

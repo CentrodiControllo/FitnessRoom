@@ -75,7 +75,7 @@ const cloud = accountMode
   ? await (await import("./cloud.js")).connect(protectedMode?selectedConfig():config)
   : null;
 const currentAiUser = () => cloud ? getAuth().currentUser : null;
-configureFitnessAI(currentAiUser);
+configureFitnessAI(currentAiUser,()=>protectedMode&&projectChoice()==="rosy"?"fitness-rosy":"fitness");
 if(protectedMode&&currentAiUser()?.uid!=="zYibNd78QVMg7AO3LAxpiMBjmnv2")document.querySelector(".controlRoom")?.remove();
 if(protectedMode) {const mark=document.createElement("small");mark.textContent="🔒 Versione protetta";document.querySelector("header").append(mark);}
 const db = cloud?.key || "fitness-room-local-v1",
@@ -227,7 +227,7 @@ function home() {
   };
   const tile = (a, label, action) =>
     `<button data-i="${actions.push(action) - 1}">${icon(a)}${label}</button>`;
-  return `${last && last === justFinished && !d.session ? workoutRecap(last) : ""}<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}, ${esc(d.nickname?.trim() || (protectedMode&&projectChoice()==="rosy"?"Rosy":"Pasquale"))}.</h1>Pronto per il tuo allenamento?</div>
+  return `${last && last === justFinished && !d.session ? workoutRecap(last) : ""}<div class="welcome"><h1>${new Date().getHours() < 18 ? "Buongiorno" : "Buonasera"}, ${esc(d.nickname?.trim() || (protectedMode&&projectChoice()==="rosy"?"Rosy":"Pasquale"))}.</h1>${protectedMode&&projectChoice()==="rosy"?"Pronta":"Pronto"} per il tuo allenamento?</div>
  ${!active(0) && !active(1) ? planInput() : ""}<div class="board"><section class="lift"><h2>${icon(Dumbbell)} Allenamento di oggi</h2>
  ${d.session ? `<b>Giorno ${esc(d.session.day)}</b>${btn("Riprendi allenamento", () => go(1), "primary")}` : `<p>${active(0) ? "Scegli il giorno" : "Importa la scheda per iniziare"}</p>${blockPicker()}<div class="day">${days()}</div>`}${pdfTools(active(0), 0)}</section>
  <section class="cycleHome">${goal}${
@@ -1492,7 +1492,7 @@ function more() {
             location.reload();
           },
         )}</section>`
-  }${fitnessAIPanel(currentAiUser())}<section><h2>Personalizzazione</h2>${btn("Cambia immagine", async () => {
+  }${fitnessAIPanel(currentAiUser())}<section><h2>Personalizzazione</h2><label>Colore dell’app <select id="fitnessTheme"><option value="blue" ${activeTheme()==="blue"?"selected":""}>Blu</option><option value="violet" ${activeTheme()==="violet"?"selected":""}>Viola</option><option value="green" ${activeTheme()==="green"?"selected":""}>Verde</option></select></label>${btn("Salva colore",()=>{const v=$("#fitnessTheme").value;if(["blue","violet","green"].includes(v))d.theme=v;})}${btn("Cambia immagine", async () => {
     const value = await editPortrait(d.portrait, !!cloud);
     if (!value || value === d.portrait) return;
     if (cloud && !(await cloud.fits({ ...d, portrait: value })))
@@ -1544,7 +1544,9 @@ document.addEventListener("input", ({ target }) => {
   )
     editing = true;
 });
+function activeTheme(){return ["blue","violet","green"].includes(d.theme)?d.theme:protectedMode&&projectChoice()==="rosy"?"violet":"blue";}
 function render() {
+  document.body.dataset.fitnessTheme=activeTheme();
   document.body.classList.toggle("liveWorkout", page === 1 && !!d.session);
   const restToolbar = $("#restToolbar");
   if (restToolbar && !restToolbar.firstElementChild) restToolbar.innerHTML = alertControl();
