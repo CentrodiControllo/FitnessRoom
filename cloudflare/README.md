@@ -9,3 +9,5 @@ Ramo separato: non sostituisce subito GitHub Pages. Cloudflare Worker `fitnessro
 - Nessun caching offline del codice protetto. L'archivio locale e i PDF non passano automaticamente al nuovo dominio. Prima del passaggio esportare il backup e controllare il database sincronizzato. Non cancellare i precedenti siti/repository prima del collaudo.
 - L'IA deve essere autorizzata anche dal server centrale: abilitare la nuova origine CORS. Il progetto Rosy richiede ancora l'integrazione dei suoi permessi. Nessuna chiamata IA pagata nei test.
 - Eseguire `node --test cloudflare/worker.test.mjs`; build completa da verificare su Cloudflare.
+
+Dopo il collegamento Git: controllare il primo build su Cloudflare e aggiungere i domini autorizzati nelle impostazioni Authentication dei progetti Firebase, se richiesto.
